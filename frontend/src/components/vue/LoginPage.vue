@@ -104,19 +104,19 @@ async function handleDemo(role: 'explorer' | 'commercial') {
           </p>
         </header>
 
-        <div class="login-tabs" role="tablist">
+        <div style="display: flex; gap: 8px; padding: 4px; border-radius: 14px; background: rgba(15, 23, 42, 0.06)">
           <button
             type="button"
-            class="login-tab-btn"
-            :class="{ active: authMode === 'login' }"
+            :class="authMode === 'login' ? 'glass-btn-primary' : 'glass-btn-secondary'"
+            style="flex: 1"
             @click="authMode = 'login'"
           >
             登录账号
           </button>
           <button
             type="button"
-            class="login-tab-btn"
-            :class="{ active: authMode === 'register' }"
+            :class="authMode === 'register' ? 'glass-btn-primary' : 'glass-btn-secondary'"
+            style="flex: 1"
             @click="authMode = 'register'"
           >
             注册通行证
@@ -164,17 +164,17 @@ async function handleDemo(role: 'explorer' | 'commercial') {
         </div>
 
         <div class="demo-accounts-grid">
-          <button type="button" class="demo-account-btn" :disabled="loading" @click="handleDemo('explorer')">
-            <span class="demo-account-title">探索家 · 林栖</span>
-            <span class="demo-account-sub">杭州足迹与 3D 形象</span>
+          <button type="button" class="glass-btn-secondary" style="flex-direction: column; align-items: flex-start; padding: 10px 12px" :disabled="loading" @click="handleDemo('explorer')">
+            <span style="font-weight: 700; font-size: 13px">探索家 · 林栖</span>
+            <span style="font-size: 11.5px; color: var(--ink-muted)">杭州足迹与 3D 形象</span>
           </button>
-          <button type="button" class="demo-account-btn commercial" :disabled="loading" @click="handleDemo('commercial')">
-            <span class="demo-account-title">策略师 · 周策</span>
-            <span class="demo-account-sub">商家台与选址洞察</span>
+          <button type="button" class="glass-btn-secondary" style="flex-direction: column; align-items: flex-start; padding: 10px 12px" :disabled="loading" @click="handleDemo('commercial')">
+            <span style="font-weight: 700; font-size: 13px">策略师 · 周策</span>
+            <span style="font-size: 11.5px; color: var(--ink-muted)">商家台与选址洞察</span>
           </button>
         </div>
 
-        <button type="button" class="login-guest-btn" @click="emit('guest')">
+        <button type="button" class="glass-btn-secondary" style="width: 100%" @click="emit('guest')">
           暂不登录，以访客身份先逛逛
         </button>
       </div>
