@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, getStoredToken, setStoredToken } from './api/client';
 import { v1Api } from './api/v1';
 import { AnimeAvatar } from './components/AnimeAvatar';
-import { ApiKeyModal } from './components/ApiKeyModal';
 import { AvatarStudioPage } from './components/AvatarStudioPage';
 import { CityMateHeader, type CityMateRoute } from './components/CityMateHeader';
 import { CommercialPanel } from './components/CommercialPanel';
@@ -11,7 +10,6 @@ import { ExplorerPanel, type ExplorerTab } from './components/ExplorerPanel';
 import {
   BriefcaseIcon,
   CompassIcon,
-  KeyIcon,
   LocateIcon,
   LogoutIcon,
   PolygonIcon,
@@ -146,7 +144,6 @@ export function App() {
 
   const [loading, setLoading] = useState(false);
   const [commercialLoading, setCommercialLoading] = useState(false);
-  const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [areaLabel, setAreaLabel] = useState<string>('武林商圈');
 
@@ -983,17 +980,14 @@ export function App() {
         </form>
 
         <div className="top-actions">
-          <button
-            id="btn-open-api-config"
-            type="button"
+          <span
             className="engine-status-btn"
-            onClick={() => setKeyModalOpen(true)}
-            title="配置高德开放平台 Key 与大模型 API"
+            style={{ cursor: 'default' }}
+            title="已内置高德开放平台实时空间服务"
           >
             <span className={`status-indicator ${config?.mode === 'live' ? 'live' : ''}`} />
-            <KeyIcon size={14} />
-            {config?.mode === 'live' ? '高德实时服务' : '演示空间引擎'}
-          </button>
+            {config?.mode === 'live' ? '高德实时服务已接入' : '空间引擎已就绪'}
+          </span>
 
           {currentUser ? (
             <div className="user-account-pill" title={`${currentUser.displayName} (${currentUser.email})`}>
@@ -1344,21 +1338,6 @@ export function App() {
         </div>
       </div>
 
-          <ApiKeyModal
-            open={keyModalOpen}
-            config={config}
-            onClose={() => setKeyModalOpen(false)}
-            onSaveConfig={async (payload) => {
-              const updated = await api.updateRuntimeConfig(payload);
-              setConfig(updated);
-              if (mode === 'commercial') {
-                await runCommercial();
-              } else {
-                await runSearch();
-              }
-              notify(updated.message);
-            }}
-          />
           </div>
         </div>
       )}

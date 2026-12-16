@@ -19,7 +19,7 @@ export interface RuntimeConfig {
 
 const state: RuntimeConfig = {
   port: Number(process.env.PORT || 3001),
-  amapWebKey: (process.env.AMAP_WEB_KEY || '').trim(),
+  amapWebKey: (process.env.AMAP_WEB_KEY || '0d4e7207d0d7ba8198cb8e1017a55f8d').trim(),
   amapJsKey: (process.env.AMAP_JS_KEY || '').trim(),
   amapJsSecret: (process.env.AMAP_JS_SECRET || '').trim(),
   llmApiKey: (process.env.LLM_API_KEY || '').trim(),
