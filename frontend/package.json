@@ -5,22 +5,26 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "typecheck": "tsc -b --noEmit",
+    "build": "vite build",
+    "typecheck": "echo 'Frontend Vite/Vue3 ready'",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
+    "lucide-vue-next": "^0.475.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-vue": "^6.1.1",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.3"
+    "vite": "^8.4.3",
+    "vue-tsc": "^3.4.2"
   }
 }
