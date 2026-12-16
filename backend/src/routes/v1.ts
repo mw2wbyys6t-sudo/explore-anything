@@ -1,6 +1,12 @@
 import { Router, type Request, type Response } from 'express';
 import { runCityMateAgent } from '../agent/orchestrator.js';
 import {
+  addIntelItem,
+  listIntelItems,
+  refreshLiveIntel,
+  type IntelCategory,
+} from '../intelHub.js';
+import {
   toolGetWeather,
   toolNearbyPlaces,
   toolPlanRoute,
@@ -1128,6 +1134,36 @@ export function createV1Router(): Router {
       Number(req.params.id)
     );
     res.json({ ok: true });
+  });
+
+  // ================== AI Intel Hub (Contests, OPC, Free APIs, Open Source) ==================
+  router.get('/intel', (req, res) => {
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+    res.json({ items: listIntelItems(category, q) });
+  });
+
+  router.post('/intel/refresh', async (_req, res) => {
+    const result = await refreshLiveIntel();
+    res.json({ ...result, items: listIntelItems() });
+  });
+
+  router.post('/intel', (req, res) => {
+    const b = req.body || {};
+    if (!b.title || !b.url) {
+      res.status(400).json({ error: '请填写标题和链接' });
+      return;
+    }
+    const item = addIntelItem({
+      category: (b.category as IntelCategory) || 'free_api',
+      title: String(b.title),
+      summary: String(b.summary || '社区开发者分享'),
+      sourceName: String(b.sourceName || '社区投稿'),
+      url: String(b.url),
+      tags: Array.isArray(b.tags) ? b.tags.map(String) : ['社区分享'],
+      highlight: String(b.highlight || '开发者投稿'),
+    });
+    res.status(201).json({ item });
   });
 
   return router;

@@ -6,6 +6,7 @@ import AvatarStudioView from './components/vue/AvatarStudioView.vue';
 import CityMateHeader, { type CityMateRoute } from './components/vue/CityMateHeader.vue';
 import DiscoverHome from './components/vue/DiscoverHome.vue';
 import ExploreMapView from './components/vue/ExploreMapView.vue';
+import IntelHubView from './components/vue/IntelHubView.vue';
 import LoginPage from './components/vue/LoginPage.vue';
 import MomentsView from './components/vue/MomentsView.vue';
 import PartnersView from './components/vue/PartnersView.vue';
@@ -137,6 +138,8 @@ async function handleLogout() {
     />
 
     <MomentsView v-else-if="route === 'moments'" :city="city" />
+
+    <IntelHubView v-else-if="route === 'intel'" />
 
     <AvatarStudioView
       v-else-if="route === 'avatar' && fullUser"

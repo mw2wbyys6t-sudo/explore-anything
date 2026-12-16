@@ -8,6 +8,7 @@ export type CityMateRoute =
   | 'partners'
   | 'trips'
   | 'moments'
+  | 'intel'
   | 'profile'
   | 'avatar'
   | 'merchant'
@@ -36,6 +37,7 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
   { id: 'partners', label: '同频 · 搭子' },
   { id: 'trips', label: '循迹 · 规划' },
   { id: 'moments', label: '风物 · 动态' },
+  { id: 'intel', label: '破界 · 情报' },
 ];
 </script>
 

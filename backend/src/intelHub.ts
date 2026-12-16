@@ -1,0 +1,379 @@
+import https from 'node:https';
+import { getDb } from './db.js';
+
+export type IntelCategory = 'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool';
+
+export interface IntelItem {
+  id: number;
+  category: IntelCategory;
+  title: string;
+  summary: string;
+  sourceName: string;
+  url: string;
+  tags: string[];
+  highlight: string;
+  isLive: boolean;
+  createdAt: string;
+}
+
+function fetchJsonHttps<T>(url: string, timeoutMs = 5000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        family: 4,
+        headers: {
+          'User-Agent': 'CityMate-IntelHub/1.0',
+          Accept: 'application/json',
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        if ((res.statusCode ?? 500) >= 400) {
+          reject(new Error(`HTTP ${res.statusCode}`));
+          return;
+        }
+        let raw = '';
+        res.on('data', (chunk) => (raw += chunk));
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(raw) as T);
+          } catch (e) {
+            reject(e);
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy(new Error('Request timeout'));
+    });
+  });
+}
+
+export function initIntelSchema(): void {
+  const db = getDb();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_intel_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category TEXT NOT NULL,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      url TEXT NOT NULL UNIQUE,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      highlight TEXT NOT NULL DEFAULT '',
+      is_live INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+  `);
+
+  const count = (db.prepare('SELECT COUNT(*) as c FROM ai_intel_items').get() as { c: number }).c;
+  if (count === 0) {
+    seedInitialIntel();
+  }
+}
+
+function seedInitialIntel(): void {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const ins = db.prepare(`
+    INSERT OR IGNORE INTO ai_intel_items (category, title, summary, source_name, url, tags_json, highlight, is_live, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+  `);
+
+  const seeds: Array<[IntelCategory, string, string, string, string, string[], string]> = [
+    // AI 比赛与活动
+    [
+      'ai_contest',
+      'Kaggle 全球 AI 与数据科学竞赛广场',
+      '全球最大的机器学习与大模型应用竞赛平台，涵盖 LLM 微调、多模态推理与真实商业数据集挑战。',
+      'Kaggle',
+      'https://www.kaggle.com/competitions',
+      ['AI竞赛', '大模型', '奖金池'],
+      '常年开放 · 最高 $100,000+ 奖金',
+    ],
+    [
+      'ai_contest',
+      '魔搭社区 ModelScope AI 开发者挑战赛',
+      '阿里云旗下开源模型社区，定期举办大模型 Agent、多模态生成与行业应用黑客松，提供免费算力支持。',
+      '魔搭社区',
+      'https://modelscope.cn/competition',
+      ['国内AI大赛', 'Agent', '免费算力'],
+      '提供免费 GPU 算力券',
+    ],
+    [
+      'ai_contest',
+      'Lablab.ai 全球 48 小时 AI Hackathon',
+      '专注于最新大模型与 AI Agent 的全球线上黑客松，适合个人开发者快速组队验证产品原型并获取投资曝光。',
+      'Lablab.ai',
+      'https://lablab.ai/event',
+      ['黑客松', '全球组队', 'AI产品'],
+      '每周都有新主题黑客松',
+    ],
+    [
+      'ai_contest',
+      '阿里云天池大数据与 AI 竞赛',
+      '国内极具影响力的算法与 AI 应用赛事平台，适合积累实战履历与获取大厂直通机会。',
+      '阿里云天池',
+      'https://tianchi.aliyun.com/competition',
+      ['算法竞赛', '产业落地'],
+      '高额奖金 + 算力补贴',
+    ],
+
+    // OPC 独立开发者社区
+    [
+      'opc_community',
+      'Indie Hackers（全球独立开发者变现社区）',
+      '聚焦一人公司（OPC）与 Micro-SaaS 变现经验分享，大量真实月收入（MRR）拆解与冷启动复盘。',
+      'Indie Hackers',
+      'https://www.indiehackers.com/',
+      ['OPC', '变现复盘', 'SaaS'],
+      '打破商业化信息差必逛',
+    ],
+    [
+      'opc_community',
+      'Product Hunt（全球新产品首发阵地）',
+      '每日全球最新 AI 工具与独立开发者产品发布榜，是获取早期种子用户与寻找产品灵感的核心窗口。',
+      'Product Hunt',
+      'https://www.producthunt.com/',
+      ['产品首发', '冷启动', 'AI工具'],
+      '每日更新全球新锐产品',
+    ],
+    [
+      'opc_community',
+      'Hacker News · Show HN（极客产品展示）',
+      'Y Combinator 旗下技术社区，独立开发者发布开源项目与 MVP 产品的第一现场，反馈极其硬核真实。',
+      'Hacker News',
+      'https://news.ycombinator.com/show',
+      ['Show HN', '极客反馈', '出海'],
+      '支持实时 API 自动同步',
+    ],
+    [
+      'opc_community',
+      'V2EX 创造者 & 分享发现',
+      '国内活跃的独立开发者与技术人聚集地，适合交流技术选型、独立产品推广与接单合作。',
+      'V2EX',
+      'https://www.v2ex.com/go/create',
+      ['中文社区', '独立开发', '产品交流'],
+      '国内开发者高密度社区',
+    ],
+
+    // 免费 AI API 渠道
+    [
+      'free_api',
+      'Google AI Studio（Gemini 免费 API 额度）',
+      '提供 Gemini 2.0 / 2.5 Flash 等多模态大模型的免费 API Key，支持长上下文与工具调用，适合个人项目直接接入。',
+      'Google AI',
+      'https://aistudio.google.com/apikey',
+      ['免费API', 'Gemini', '多模态'],
+      '免费层每分钟高并发额度',
+    ],
+    [
+      'free_api',
+      'Groq Cloud（超高速免费大模型推理 API）',
+      '自研 LPU 芯片提供极速 Llama 3.3 / Qwen / DeepSeek 开源模型推理，兼容 OpenAI 接口格式，注册即送免费额度。',
+      'Groq',
+      'https://console.groq.com/keys',
+      ['免费API', '极速推理', 'OpenAI兼容'],
+      '免费层每日数千次请求',
+    ],
+    [
+      'free_api',
+      'SiliconFlow 硅基流动（国内直连免费开源模型）',
+      '国内可直接访问的大模型推理平台，集成 Qwen、DeepSeek、GLM 等主流开源模型，注册赠送免费 Token 额度。',
+      '硅基流动',
+      'https://cloud.siliconflow.cn/',
+      ['国内直连', 'DeepSeek', 'Qwen'],
+      '部分小尺寸模型长期免费',
+    ],
+    [
+      'free_api',
+      'OpenRouter（全球模型聚合 · 含大量 :free 免费模型）',
+      '一个 API Key 调度全球上百款模型，筛选 `:free` 后缀即可零成本调用 Llama、Mistral、Qwen 等开源大模型。',
+      'OpenRouter',
+      'https://openrouter.ai/models?q=free',
+      ['聚合API', '零成本', ':free'],
+      '统一 OpenAI SDK 格式',
+    ],
+    [
+      'free_api',
+      'Cloudflare Workers AI（每日免费 10,000 Neurons）',
+      '无需自建 GPU 服务器，直接在 Cloudflare 边缘节点调用大模型、文生图与 Embedding 向量服务。',
+      'Cloudflare',
+      'https://developers.cloudflare.com/workers-ai/',
+      ['边缘AI', '免费额度', 'Embedding'],
+      '每天免费 10,000 Neurons',
+    ],
+    [
+      'free_api',
+      '智谱 AI 开放平台（GLM-4-Flash 免费调用）',
+      '国内大模型代表之一，其 GLM-4-Flash 模型面向开发者提供免费 API 调用额度，中文理解与工具调用表现稳定。',
+      '智谱 BigModel',
+      'https://open.bigmodel.cn/',
+      ['国内直连', 'GLM-4-Flash', '免费'],
+      'GLM-4-Flash 长期免费',
+    ],
+
+    // 避免重复造轮子（OPC 开源基建）
+    [
+      'dev_tool',
+      'Supabase / PocketBase（一人公司开箱即用后端）',
+      '告别重复编写用户鉴权、数据库 CRUD 与文件存储，10 分钟搭好全套后端基础设施，专注核心业务逻辑。',
+      '开源基建',
+      'https://supabase.com/',
+      ['BaaS', '不重复造轮子', '免费层'],
+      '免费层支持 50,000 月活用户',
+    ],
+    [
+      'dev_tool',
+      'Dify / Coze（开源 AI Agent 可视化编排平台）',
+      '快速搭建 RAG 知识库、工作流与工具调用 Agent，支持直接导出 API 嵌入自己的网站，大幅缩短 AI 产品上线周期。',
+      'Dify',
+      'https://dify.ai/',
+      ['AI工作流', 'RAG', '开源'],
+      '支持私有化部署与云端免费版',
+    ],
+  ];
+
+  for (const [cat, title, summary, source, url, tags, highlight] of seeds) {
+    ins.run(cat, title, summary, source, url, JSON.stringify(tags), highlight, now);
+  }
+}
+
+export function listIntelItems(category?: string, query?: string): IntelItem[] {
+  initIntelSchema();
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT * FROM ai_intel_items ORDER BY is_live DESC, id DESC')
+    .all() as Array<Record<string, unknown>>;
+
+  return rows
+    .filter((r) => {
+      if (category && category !== 'all' && r.category !== category) return false;
+      if (query && query.trim()) {
+        const q = query.trim().toLowerCase();
+        const hay = `${r.title} ${r.summary} ${r.source_name} ${r.tags_json}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .map((r) => ({
+      id: Number(r.id),
+      category: r.category as IntelCategory,
+      title: String(r.title),
+      summary: String(r.summary),
+      sourceName: String(r.source_name),
+      url: String(r.url),
+      tags: JSON.parse(String(r.tags_json || '[]')),
+      highlight: String(r.highlight || ''),
+      isLive: Number(r.is_live) === 1,
+      createdAt: String(r.created_at),
+    }));
+}
+
+export function addIntelItem(input: {
+  category: IntelCategory;
+  title: string;
+  summary: string;
+  sourceName: string;
+  url: string;
+  tags?: string[];
+  highlight?: string;
+}): IntelItem {
+  initIntelSchema();
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT OR IGNORE INTO ai_intel_items (category, title, summary, source_name, url, tags_json, highlight, is_live, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`
+  ).run(
+    input.category,
+    input.title.trim(),
+    input.summary.trim(),
+    input.sourceName.trim() || '社区投稿',
+    input.url.trim(),
+    JSON.stringify(input.tags || ['社区分享']),
+    input.highlight || '开发者投稿',
+    now
+  );
+  const row = db.prepare('SELECT * FROM ai_intel_items WHERE url = ?').get(input.url.trim()) as Record<string, unknown>;
+  return {
+    id: Number(row.id),
+    category: row.category as IntelCategory,
+    title: String(row.title),
+    summary: String(row.summary),
+    sourceName: String(row.source_name),
+    url: String(row.url),
+    tags: JSON.parse(String(row.tags_json || '[]')),
+    highlight: String(row.highlight || ''),
+    isLive: Number(row.is_live) === 1,
+    createdAt: String(row.created_at),
+  };
+}
+
+export async function refreshLiveIntel(): Promise<{ added: number; sources: string[] }> {
+  initIntelSchema();
+  const db = getDb();
+  const now = new Date().toISOString();
+  const ins = db.prepare(`
+    INSERT OR IGNORE INTO ai_intel_items (category, title, summary, source_name, url, tags_json, highlight, is_live, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `);
+
+  let added = 0;
+  const sources: string[] = [];
+
+  // 1. Live fetch Hacker News Show HN (OPC & AI launches)
+  try {
+    const ids = await fetchJsonHttps<number[]>('https://hacker-news.firebaseio.com/v0/showstories.json');
+    const topIds = ids.slice(0, 6);
+    for (const id of topIds) {
+      const item = await fetchJsonHttps<{ title?: string; url?: string; score?: number }>(
+        `https://hacker-news.firebaseio.com/v0/item/${id}.json`
+      );
+      if (item?.title) {
+        const targetUrl = item.url || `https://news.ycombinator.com/item?id=${id}`;
+        const res = ins.run(
+          'opc_community',
+          item.title,
+          `来自 Hacker News Show HN 实时抓取的独立开发者最新上线项目（当前热度 ${item.score ?? 0} 分）。`,
+          'Hacker News 实时',
+          targetUrl,
+          JSON.stringify(['Show HN', '实时抓取', 'OPC']),
+          `实时热度 ${item.score ?? 0} ★`,
+          now
+        );
+        if (res.changes > 0) added++;
+      }
+    }
+    sources.push('Hacker News Show HN');
+  } catch {
+    // ignore network failure in offline env
+  }
+
+  // 2. Live fetch GitHub Trending AI Repositories
+  try {
+    const gh = await fetchJsonHttps<{
+      items?: Array<{ full_name: string; description: string | null; html_url: string; stargazers_count: number; language: string | null }>;
+    }>('https://api.github.com/search/repositories?q=topic:ai-agent+stars:>200&sort=updated&per_page=5');
+    for (const repo of gh.items || []) {
+      const res = ins.run(
+        'dev_tool',
+        `[GitHub] ${repo.full_name}`,
+        repo.description || 'GitHub 近期活跃的 AI Agent 开源项目，可直接复用避免重复造轮子。',
+        'GitHub 实时',
+        repo.html_url,
+        JSON.stringify(['开源项目', repo.language || 'AI', '实时抓取']),
+        `${repo.stargazers_count.toLocaleString()} Stars`,
+        now
+      );
+      if (res.changes > 0) added++;
+    }
+    sources.push('GitHub AI-Agent');
+  } catch {
+    // ignore network failure
+  }
+
+  return { added, sources };
+}

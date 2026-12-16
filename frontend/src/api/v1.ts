@@ -277,4 +277,34 @@ export const v1Api = {
     v1Fetch<{ ok: boolean }>(`/api/v1/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   resolveReport: (id: number, status: string) =>
     v1Fetch<{ ok: boolean }>(`/api/v1/admin/reports/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  // AI Intel Hub
+  listIntel: (category?: string, q?: string) => {
+    const qs = new URLSearchParams();
+    if (category && category !== 'all') qs.set('category', category);
+    if (q) qs.set('q', q);
+    return v1Fetch<{
+      items: Array<{
+        id: number;
+        category: 'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool';
+        title: string;
+        summary: string;
+        sourceName: string;
+        url: string;
+        tags: string[];
+        highlight: string;
+        isLive: boolean;
+        createdAt: string;
+      }>;
+    }>(`/api/v1/intel?${qs.toString()}`);
+  },
+  refreshIntel: () =>
+    v1Fetch<{ added: number; sources: string[]; items: Array<Record<string, unknown>> }>('/api/v1/intel/refresh', {
+      method: 'POST',
+    }),
+  createIntel: (payload: Record<string, unknown>) =>
+    v1Fetch<{ item: Record<string, unknown> }>('/api/v1/intel', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
