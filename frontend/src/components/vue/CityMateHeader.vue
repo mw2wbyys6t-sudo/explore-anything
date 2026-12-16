@@ -73,7 +73,7 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
       </select>
 
       <template v-if="user">
-        <button type="button" class="glass-pill" @click="emit('openMessages')">私语</button>
+        <button type="button" class="glass-pill" @click="emit('openMessages')">通知</button>
         <button type="button" class="glass-pill" @click="emit('openNotifications')">
           回响
           <span
