@@ -12,6 +12,10 @@ export interface IntelItem {
   url: string;
   tags: string[];
   highlight: string;
+  city?: string;
+  placeName?: string;
+  lng?: number;
+  lat?: number;
   isLive: boolean;
   createdAt: string;
 }
@@ -63,15 +67,26 @@ export function initIntelSchema(): void {
       url TEXT NOT NULL UNIQUE,
       tags_json TEXT NOT NULL DEFAULT '[]',
       highlight TEXT NOT NULL DEFAULT '',
+      city TEXT NOT NULL DEFAULT '',
+      place_name TEXT NOT NULL DEFAULT '',
+      lng REAL,
+      lat REAL,
       is_live INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
   `);
 
-  const count = (db.prepare('SELECT COUNT(*) as c FROM ai_intel_items').get() as { c: number }).c;
-  if (count === 0) {
-    seedInitialIntel();
+  const cols = db.prepare('PRAGMA table_info(ai_intel_items)').all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === 'city')) {
+    db.exec(`
+      ALTER TABLE ai_intel_items ADD COLUMN city TEXT NOT NULL DEFAULT '';
+      ALTER TABLE ai_intel_items ADD COLUMN place_name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE ai_intel_items ADD COLUMN lng REAL;
+      ALTER TABLE ai_intel_items ADD COLUMN lat REAL;
+    `);
   }
+
+  seedInitialIntel();
 }
 
 function seedInitialIntel(): void {
@@ -234,10 +249,118 @@ function seedInitialIntel(): void {
       ['AI工作流', 'RAG', '开源'],
       '支持私有化部署与云端免费版',
     ],
+    [
+      'dev_tool',
+      'Vercel / Cloudflare Pages（零成本前端与边缘部署）',
+      'GitHub 推送即自动部署 HTTPS 公网站点，全球 CDN 加速，个人开发者与 OPC 团队免费额度极其慷慨。',
+      'Vercel',
+      'https://vercel.com/',
+      ['免费托管', 'CI/CD', '边缘函数'],
+      'Hobby 个人版永久免费',
+    ],
+    [
+      'dev_tool',
+      'PostHog & Resend（开源产品分析与开发者邮件 API）',
+      'PostHog 提供免费 100 万事件/月埋点与录屏；Resend 提供每月 3,000 封免费事务邮件，开箱即用。',
+      'OPC 工具链',
+      'https://posthog.com/',
+      ['数据分析', '邮件API', '免费额度'],
+      '免费层覆盖早期全部需求',
+    ],
+    [
+      'free_api',
+      'Cerebras Inference（免费超高速 Llama3 推理 API）',
+      '基于晶圆级芯片提供每秒 2000+ tokens 的极速推理，注册即可免费获取 API Key 测试与开发。',
+      'Cerebras',
+      'https://cloud.cerebras.ai/',
+      ['免费API', '超高速', 'Llama3'],
+      '免费开发者层高吞吐',
+    ],
+    [
+      'free_api',
+      'Hugging Face Inference API（海量开源模型免费调用）',
+      '一个 Token 即可调用数万个开源文本、图像、语音模型，适合快速验证多模态创意。',
+      'Hugging Face',
+      'https://huggingface.co/docs/api-inference',
+      ['开源模型', '多模态', '免费层'],
+      '支持数万个开源模型',
+    ],
+    [
+      'free_api',
+      '百度千帆 · ERNIE-Speed-8K（免费中文大模型）',
+      '国内直连稳定的大模型平台，ERNIE-Speed-8K 等轻量主力模型面向个人开发者长期免费开放。',
+      '百度千帆',
+      'https://cloud.baidu.com/product/wenxinworkshop',
+      ['国内直连', '中文优化', '免费模型'],
+      'ERNIE-Speed 长期免费',
+    ],
   ];
 
   for (const [cat, title, summary, source, url, tags, highlight] of seeds) {
     ins.run(cat, title, summary, source, url, JSON.stringify(tags), highlight, now);
+  }
+
+  // Geo-linked offline AI hackathons & OPC community hubs (clickable to jump to Map!)
+  const insGeo = db.prepare(`
+    INSERT OR IGNORE INTO ai_intel_items (category, title, summary, source_name, url, tags_json, highlight, city, place_name, lng, lat, is_live, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+  `);
+  const geoSeeds: Array<[IntelCategory, string, string, string, string, string[], string, string, string, number, number]> = [
+    [
+      'ai_contest',
+      '上海模速空间 · AI 大模型黑客松与开发者沙龙',
+      '位于上海徐汇滨江的大模型创新生态社区，定期举办线下 AI Agent 黑客松、Demo Day 与算力对接会。',
+      '模速空间',
+      'https://www.xuhui.gov.cn/',
+      ['线下黑客松', '上海', '大模型生态'],
+      '📍 上海 · 徐汇滨江模速空间',
+      '上海',
+      '徐汇滨江模速空间',
+      121.4567,
+      31.1743,
+    ],
+    [
+      'opc_community',
+      '杭州梦想小镇 · AI 创业与独立开发者线下聚会',
+      '杭州未来科技城核心创业社区，聚集大量 AI 应用团队与一人公司（OPC）创业者，周末常有路演与茶话会。',
+      '梦想小镇',
+      'https://www.dreamtown.cn/',
+      ['线下Meetup', '杭州', 'OPC创业'],
+      '📍 杭州 · 余杭梦想小镇',
+      '杭州',
+      '杭州梦想小镇',
+      120.0042,
+      30.2815,
+    ],
+    [
+      'opc_community',
+      '北京中关村创业大街 · 开源 AI 与黑客松基地',
+      '国内最早的科技创业与开源技术沙龙聚集地，每周均有 AI 基础设施、Agent 开源项目线下交流。',
+      '中关村创业大街',
+      'https://www.zgcstreet.com/',
+      ['线下沙龙', '北京', '开源社区'],
+      '📍 北京 · 中关村创业大街',
+      '北京',
+      '中关村创业大街',
+      116.3065,
+      39.9836,
+    ],
+    [
+      'opc_community',
+      '成都天府软件园 · 独立开发者与游戏/AI 创造者夜话',
+      '成都最具活力的程序员与独立开发者聚集区，定期举办独立产品 Demo 展示与出海经验交流。',
+      '天府软件园',
+      'https://www.tianfusoftwarepark.com/',
+      ['线下交流', '成都', '独立开发'],
+      '📍 成都 · 天府软件园',
+      '成都',
+      '成都天府软件园',
+      104.0694,
+      30.5419,
+    ],
+  ];
+  for (const [cat, title, summary, source, url, tags, highlight, city, placeName, lng, lat] of geoSeeds) {
+    insGeo.run(cat, title, summary, source, url, JSON.stringify(tags), highlight, city, placeName, lng, lat, now);
   }
 }
 
@@ -253,7 +376,7 @@ export function listIntelItems(category?: string, query?: string): IntelItem[] {
       if (category && category !== 'all' && r.category !== category) return false;
       if (query && query.trim()) {
         const q = query.trim().toLowerCase();
-        const hay = `${r.title} ${r.summary} ${r.source_name} ${r.tags_json}`.toLowerCase();
+        const hay = `${r.title} ${r.summary} ${r.source_name} ${r.tags_json} ${r.city || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -267,6 +390,10 @@ export function listIntelItems(category?: string, query?: string): IntelItem[] {
       url: String(r.url),
       tags: JSON.parse(String(r.tags_json || '[]')),
       highlight: String(r.highlight || ''),
+      city: r.city ? String(r.city) : undefined,
+      placeName: r.place_name ? String(r.place_name) : undefined,
+      lng: r.lng != null ? Number(r.lng) : undefined,
+      lat: r.lat != null ? Number(r.lat) : undefined,
       isLive: Number(r.is_live) === 1,
       createdAt: String(r.created_at),
     }));

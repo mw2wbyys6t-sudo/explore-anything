@@ -293,6 +293,10 @@ export const v1Api = {
         url: string;
         tags: string[];
         highlight: string;
+        city?: string;
+        placeName?: string;
+        lng?: number;
+        lat?: number;
         isLive: boolean;
         createdAt: string;
       }>;

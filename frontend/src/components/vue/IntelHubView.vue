@@ -4,6 +4,10 @@ import { v1Api } from '../../api/v1';
 
 type IntelCat = 'all' | 'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool';
 
+const emit = defineEmits<{
+  (e: 'openOnMap', payload: { city: string; placeName: string; lng: number; lat: number }): void;
+}>();
+
 interface IntelItem {
   id: number;
   category: 'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool';
@@ -13,6 +17,10 @@ interface IntelItem {
   url: string;
   tags: string[];
   highlight: string;
+  city?: string;
+  placeName?: string;
+  lng?: number;
+  lat?: number;
   isLive: boolean;
   createdAt: string;
 }
@@ -178,17 +186,28 @@ watch([activeCat, query], load);
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
           <span v-for="tag in item.tags" :key="tag" class="glass-tag">{{ tag }}</span>
         </div>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; gap: 6px; flex-wrap: wrap">
           <span style="font-size: 11.5px; color: var(--ink-muted)">来源：{{ item.sourceName }}</span>
-          <a
-            :href="item.url"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="glass-btn-primary"
-            style="padding: 6px 12px; font-size: 12px; text-decoration: none"
-          >
-            直达官网 →
-          </a>
+          <div style="display: flex; gap: 6px">
+            <button
+              v-if="item.city && item.lng && item.lat"
+              type="button"
+              class="glass-btn-secondary"
+              style="padding: 5px 10px; font-size: 12px"
+              @click="emit('openOnMap', { city: item.city!, placeName: item.placeName || item.title, lng: item.lng!, lat: item.lat! })"
+            >
+              📍 地图查看
+            </button>
+            <a
+              :href="item.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="glass-btn-primary"
+              style="padding: 6px 12px; font-size: 12px; text-decoration: none"
+            >
+              直达官网 →
+            </a>
+          </div>
         </div>
       </div>
     </div>

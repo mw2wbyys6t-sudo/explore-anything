@@ -139,7 +139,16 @@ async function handleLogout() {
 
     <MomentsView v-else-if="route === 'moments'" :city="city" />
 
-    <IntelHubView v-else-if="route === 'intel'" />
+    <IntelHubView
+      v-else-if="route === 'intel'"
+      @open-on-map="
+        (loc) => {
+          city = loc.city;
+          route = 'explore';
+          notify(`已定位至 ${loc.city} · ${loc.placeName}`);
+        }
+      "
+    />
 
     <AvatarStudioView
       v-else-if="route === 'avatar' && fullUser"
