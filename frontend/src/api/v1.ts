@@ -1,0 +1,280 @@
+import type {
+  ActivityMemberRecord,
+  ActivityRecord,
+  AgentChatResponse,
+  AvatarConfig,
+  MomentPostRecord,
+  PartnerRecommendation,
+  PublicMapUser,
+  TripRecord,
+  TripStopRecord,
+  UnifiedPoi,
+  UserFullProfile,
+} from '../types';
+
+const TOKEN_STORAGE_KEY = 'explore_session_token';
+
+async function v1Fetch<T>(url: string, options?: RequestInit): Promise<T> {
+  const headers = new Headers(options?.headers);
+  if (!headers.has('Content-Type') && options?.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  const res = await fetch(url, { ...options, headers });
+  const raw = await res.text();
+  let data: Record<string, unknown> = {};
+  if (raw) {
+    try {
+      data = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      throw new Error(res.ok ? '服务返回格式异常' : `请求失败 (${res.status})`);
+    }
+  }
+  if (!res.ok) {
+    throw new Error(String(data.error || `请求失败 (${res.status})`));
+  }
+  return data as T;
+}
+
+export const v1Api = {
+  getMe: () => v1Fetch<{ user: UserFullProfile }>('/api/v1/users/me'),
+  updateMe: (patch: Partial<UserFullProfile>) =>
+    v1Fetch<{ user: UserFullProfile }>('/api/v1/users/me', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  getMapUsers: (city?: string) =>
+    v1Fetch<{ users: PublicMapUser[] }>(`/api/v1/map/users${city ? `?city=${encodeURIComponent(city)}` : ''}`),
+
+  // Avatar
+  getAvatarAssets: () => v1Fetch<{ assets: Record<string, unknown>; compatibilityRules: Array<{ note: string }> }>('/api/v1/avatar/assets'),
+  getAvatarConfig: () => v1Fetch<{ config: AvatarConfig }>('/api/v1/avatar/config'),
+  saveAvatarConfig: (config: Partial<AvatarConfig>) =>
+    v1Fetch<{ config: AvatarConfig }>('/api/v1/avatar/config', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    }),
+  getAvatarOutfits: () =>
+    v1Fetch<{ outfits: Array<{ id: number; name: string; config: AvatarConfig; createdAt: string }> }>(
+      '/api/v1/avatar/outfits'
+    ),
+  saveAvatarOutfit: (name: string, config: AvatarConfig) =>
+    v1Fetch<{ id: number }>('/api/v1/avatar/outfits', {
+      method: 'POST',
+      body: JSON.stringify({ name, config }),
+    }),
+
+  // Places
+  searchPlaces: (q: string, city: string) =>
+    v1Fetch<{ places: UnifiedPoi[]; summary: string }>(
+      `/api/v1/places?q=${encodeURIComponent(q)}&city=${encodeURIComponent(city)}`
+    ),
+  planRoute: (origLng: number, origLat: number, destLng: number, destLat: number, mode: string, city: string) =>
+    v1Fetch<{
+      route: { distance: number; duration: number; polyline: Array<[number, number]>; instructions: string[] };
+      summary: string;
+    }>(
+      `/api/v1/places/route?origLng=${origLng}&origLat=${origLat}&destLng=${destLng}&destLat=${destLat}&mode=${mode}&city=${encodeURIComponent(city)}`
+    ),
+
+  // Activities
+  listActivities: (params?: { city?: string; category?: string; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.city) qs.set('city', params.city);
+    if (params?.category && params.category !== '全部') qs.set('category', params.category);
+    if (params?.q) qs.set('q', params.q);
+    return v1Fetch<{ activities: ActivityRecord[] }>(`/api/v1/activities?${qs.toString()}`);
+  },
+  getActivity: (id: number) =>
+    v1Fetch<{
+      activity: ActivityRecord;
+      members: ActivityMemberRecord[];
+      reviews: Array<{ id: number; rating: number; comment: string; display_name: string; created_at: string }>;
+    }>(`/api/v1/activities/${id}`),
+  createActivity: (payload: Record<string, unknown>) =>
+    v1Fetch<{ activity: ActivityRecord }>('/api/v1/activities', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  joinActivity: (id: number) =>
+    v1Fetch<{ ok: boolean; status: string; message: string; activity: ActivityRecord; members: ActivityMemberRecord[] }>(
+      `/api/v1/activities/${id}/join`,
+      { method: 'POST' }
+    ),
+  leaveActivity: (id: number) =>
+    v1Fetch<{ ok: boolean; activity: ActivityRecord; members: ActivityMemberRecord[] }>(
+      `/api/v1/activities/${id}/leave`,
+      { method: 'POST' }
+    ),
+
+  // Matching & Social
+  getMatchingRecommendations: (params?: { city?: string; interest?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.city) qs.set('city', params.city);
+    if (params?.interest) qs.set('interest', params.interest);
+    return v1Fetch<{ recommendations: PartnerRecommendation[] }>(`/api/v1/matching/recommendations?${qs.toString()}`);
+  },
+  sendPartnerRequest: (targetUserId: number, note?: string) =>
+    v1Fetch<{ ok: boolean; conversationId: number }>('/api/v1/matching/requests', {
+      method: 'POST',
+      body: JSON.stringify({ targetUserId, note }),
+    }),
+  followUser: (targetUserId: number) =>
+    v1Fetch<{ ok: boolean }>('/api/v1/social/follow', {
+      method: 'POST',
+      body: JSON.stringify({ targetUserId }),
+    }),
+  reportTarget: (targetType: string, targetId: number, reason: string) =>
+    v1Fetch<{ ok: boolean; message: string }>('/api/v1/social/report', {
+      method: 'POST',
+      body: JSON.stringify({ targetType, targetId, reason }),
+    }),
+
+  // Trips & Agent
+  listTrips: () => v1Fetch<{ trips: TripRecord[] }>('/api/v1/trips'),
+  createTrip: (payload: {
+    title: string;
+    city: string;
+    startDate: string;
+    endDate: string;
+    budget: number;
+    preferences?: string[];
+    transportMode?: string;
+    source?: 'manual' | 'ai';
+    aiSummary?: string;
+    budgetBasis?: string;
+    stops?: TripStopRecord[];
+  }) =>
+    v1Fetch<{ trip: TripRecord }>('/api/v1/trips', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  addTripStop: (tripId: number, stop: Partial<TripStopRecord>) =>
+    v1Fetch<{ trip: TripRecord }>(`/api/v1/trips/${tripId}/stops`, {
+      method: 'POST',
+      body: JSON.stringify(stop),
+    }),
+  deleteTripStop: (tripId: number, stopId: number) =>
+    v1Fetch<{ trip: TripRecord }>(`/api/v1/trips/${tripId}/stops/${stopId}`, {
+      method: 'DELETE',
+    }),
+  agentChat: (message: string, city: string) =>
+    v1Fetch<AgentChatResponse>('/api/v1/agent/chat', {
+      method: 'POST',
+      body: JSON.stringify({ message, city }),
+    }),
+
+  // Moments
+  listPosts: (city?: string) =>
+    v1Fetch<{ posts: MomentPostRecord[] }>(`/api/v1/posts${city ? `?city=${encodeURIComponent(city)}` : ''}`),
+  createPost: (payload: { content: string; city: string; placeName?: string; lng?: number; lat?: number }) =>
+    v1Fetch<{ post: MomentPostRecord }>('/api/v1/posts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  likePost: (id: number) => v1Fetch<{ liked: boolean }>(`/api/v1/posts/${id}/like`, { method: 'POST' }),
+  favoritePost: (id: number) => v1Fetch<{ favorited: boolean }>(`/api/v1/posts/${id}/favorite`, { method: 'POST' }),
+  getPostComments: (id: number) =>
+    v1Fetch<{
+      comments: Array<{ id: number; content: string; createdAt: string; nickname: string; avatarConfig: AvatarConfig }>;
+    }>(`/api/v1/posts/${id}/comments`),
+  addPostComment: (id: number, content: string) =>
+    v1Fetch<{ id: number }>(`/api/v1/posts/${id}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+
+  // Chat & Notifications
+  listConversations: () =>
+    v1Fetch<{
+      conversations: Array<{
+        id: number;
+        type: string;
+        title: string;
+        activityId: number | null;
+        lastMessage: string;
+        lastTime: string;
+      }>;
+    }>('/api/v1/conversations'),
+  getMessages: (convId: number) =>
+    v1Fetch<{
+      messages: Array<{
+        id: number;
+        senderId: number;
+        senderName: string;
+        avatarConfig: AvatarConfig;
+        content: string;
+        createdAt: string;
+      }>;
+    }>(`/api/v1/conversations/${convId}/messages`),
+  sendMessage: (convId: number, content: string) =>
+    v1Fetch<{ id: number }>(`/api/v1/conversations/${convId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+  listNotifications: () =>
+    v1Fetch<{
+      notifications: Array<{ id: number; title: string; body: string; category: string; isRead: boolean; createdAt: string }>;
+    }>('/api/v1/notifications'),
+  readAllNotifications: () => v1Fetch<{ ok: boolean }>('/api/v1/notifications/read-all', { method: 'POST' }),
+
+  // Merchants & Admin
+  getPublicMerchants: () =>
+    v1Fetch<{
+      merchants: Array<{ id: number; merchant_name: string; store_name: string; city: string; address: string; category: string }>;
+      coupons: Array<{ id: number; title: string; discount_text: string; store_name: string; city: string; valid_until: string }>;
+    }>('/api/v1/merchants/public'),
+  getMerchantMe: () =>
+    v1Fetch<{
+      merchant: Record<string, unknown> | null;
+      coupons: Array<{ id: number; title: string; discount_text: string; valid_until: string; claimed_count: number; total_count: number }>;
+      activities: ActivityRecord[];
+    }>('/api/v1/merchants/me'),
+  applyMerchant: (payload: Record<string, unknown>) =>
+    v1Fetch<{ id: number; status: string }>('/api/v1/merchants/apply', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createMerchantCoupon: (payload: Record<string, unknown>) =>
+    v1Fetch<{ id: number }>('/api/v1/merchants/coupons', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getMerchantStats: () =>
+    v1Fetch<{
+      stats: { publishedActivities: number; totalSignups: number; estimatedExposure: number; conversionRatePct: number };
+    }>('/api/v1/merchants/statistics'),
+  getAdminOverview: () =>
+    v1Fetch<{
+      stats: {
+        userCount: number;
+        actCount: number;
+        memberCount: number;
+        merchantCount: number;
+        postCount: number;
+        tripCount: number;
+        pendingReports: number;
+      };
+    }>('/api/v1/admin/overview'),
+  getAdminUsers: () =>
+    v1Fetch<{
+      users: Array<{ id: number; email: string; display_name: string; role: string; default_city: string; status: string }>;
+    }>('/api/v1/admin/users'),
+  getAdminMerchants: () =>
+    v1Fetch<{
+      merchants: Array<{ id: number; merchant_name: string; store_name: string; city: string; status: string }>;
+    }>('/api/v1/admin/merchants'),
+  getAdminReports: () =>
+    v1Fetch<{
+      reports: Array<{ id: number; target_type: string; target_id: number; reason: string; status: string; created_at: string }>;
+    }>('/api/v1/admin/reports'),
+  reviewMerchant: (id: number, status: 'approved' | 'rejected') =>
+    v1Fetch<{ ok: boolean }>(`/api/v1/admin/merchants/${id}/review`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  toggleUserBan: (id: number, status: 'active' | 'banned') =>
+    v1Fetch<{ ok: boolean }>(`/api/v1/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  resolveReport: (id: number, status: string) =>
+    v1Fetch<{ ok: boolean }>(`/api/v1/admin/reports/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+};

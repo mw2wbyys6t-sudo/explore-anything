@@ -1,0 +1,37 @@
+:root {
+  --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'SFMono-Regular', 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Editorial Cartographic Daylight Palette */
+  --bg-canvas: #f2efe7;
+  --bg-surface: rgba(255, 255, 255, 0.94);
+  --bg-surface-solid: #ffffff;
+  --bg-muted: #f7f4ed;
+  --bg-recessed: #ebe6da;
+  --bg-hover: #f1ede3;
+
+  --ink-primary: #141a21;
+  --ink-secondary: #4c5765;
+  --ink-tertiary: #778290;
+
+  --border-subtle: rgba(20, 26, 33, 0.1);
+  --border-strong: rgba(20, 26, 33, 0.18);
+
+  /* Functional Semantic Accents */
+  --accent-explorer: #0f5ce0;
+  --accent-explorer-soft: #e9f1fe;
+  --accent-jade: #0e7c66;
+  --accent-jade-soft: #e5f5f1;
+  --accent-commercial: #c2532b;
+  --accent-commercial-soft: #fceee8;
+  --accent-amber: #b87414;
+  --accent-amber-soft: #fbf3e4;
+
+  --shadow-float: 0 10px 30px rgba(20, 26, 33, 0.09), 0 1px 3px rgba(20, 26, 33, 0.06);
+  --shadow-card: 0 2px 10px rgba(20, 26, 33, 0.05);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+}

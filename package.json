@@ -1,0 +1,18 @@
+{
+  "name": "explore-anything-amap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "基于高德开放平台与空间智能理念构建的探索发现与商业洞察地图平台",
+  "scripts": {
+    "dev": "npx -y concurrently -k -n api,web -c cyan,green \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "test": "npm --prefix backend run test",
+    "start": "npm --prefix backend run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

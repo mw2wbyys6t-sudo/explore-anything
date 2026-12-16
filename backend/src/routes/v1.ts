@@ -1,0 +1,1134 @@
+import { Router, type Request, type Response } from 'express';
+import { runCityMateAgent } from '../agent/orchestrator.js';
+import {
+  toolGetWeather,
+  toolNearbyPlaces,
+  toolPlanRoute,
+  toolSearchPlaces,
+} from '../agent/tools.js';
+import { getAmapPoiDetail } from '../amap/client.js';
+import { generateSessionToken, hashPassword, verifyPassword } from '../auth.js';
+import {
+  DEFAULT_AVATAR_CONFIG,
+  createActivityRecord,
+  createTripRecord,
+  getActivityById,
+  getUserAvatarConfig,
+  getUserFullProfile,
+  joinActivityRecord,
+  leaveActivityRecord,
+  listActivities,
+  listActivityMembers,
+  listMomentPosts,
+  listPublicMapUsers,
+  listTrips,
+  recommendPartners,
+  saveUserAvatarConfig,
+  updateUserFullProfile,
+} from '../citymateDb.js';
+import {
+  createSessionRecord,
+  createUserAccount,
+  deleteSessionRecord,
+  findUserRecordByEmail,
+  getDb,
+} from '../db.js';
+import type { ActivityCategory, AvatarConfig } from '../types.js';
+
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+
+function requireAuth(req: Request, res: Response): number | null {
+  if (!req.user) {
+    res.status(401).json({ error: '请先登录 CityMate 账号' });
+    return null;
+  }
+  return req.user.id;
+}
+
+export function createV1Router(): Router {
+  const router = Router();
+
+  // ================== Auth ==================
+  router.post('/auth/register', (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const displayName = String(req.body?.displayName || '').trim();
+    const role = req.body?.role === 'commercial' ? 'commercial' : 'explorer';
+    const defaultCity = String(req.body?.defaultCity || '杭州').trim() || '杭州';
+    const interests = Array.isArray(req.body?.interests) ? req.body.interests.map(String) : ['摄影', '咖啡社交'];
+
+    if (!email || !email.includes('@')) {
+      res.status(400).json({ error: '请输入有效邮箱' });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ error: '密码长度至少 6 位' });
+      return;
+    }
+    if (!displayName) {
+      res.status(400).json({ error: '请输入昵称' });
+      return;
+    }
+    if (findUserRecordByEmail(email)) {
+      res.status(409).json({ error: '该邮箱已注册' });
+      return;
+    }
+
+    const user = createUserAccount({
+      email,
+      displayName,
+      role,
+      passwordHash: hashPassword(password),
+      defaultCity,
+    });
+    updateUserFullProfile(user.id, { residentCity: defaultCity, interests });
+    saveUserAvatarConfig(user.id, DEFAULT_AVATAR_CONFIG);
+
+    const token = generateSessionToken();
+    createSessionRecord(token, user.id, SESSION_TTL_MS);
+    res.status(201).json({ token, user: getUserFullProfile(user.id) });
+  });
+
+  router.post('/auth/login', (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const found = findUserRecordByEmail(email);
+    if (!found || !verifyPassword(password, found.passwordHash)) {
+      res.status(401).json({ error: '邮箱或密码错误' });
+      return;
+    }
+    const full = getUserFullProfile(found.id);
+    if (full?.status === 'banned') {
+      res.status(403).json({ error: '该账号已被平台限制登录' });
+      return;
+    }
+    const token = generateSessionToken();
+    createSessionRecord(token, found.id, SESSION_TTL_MS);
+    res.json({ token, user: full });
+  });
+
+  router.post('/auth/demo', (req, res) => {
+    const role = req.body?.role === 'commercial' ? 'commercial' : req.body?.role === 'admin' ? 'admin' : 'explorer';
+    const email =
+      role === 'commercial'
+        ? 'merchant@qianyu.map'
+        : role === 'admin'
+          ? 'admin@citymate.app'
+          : 'explorer@qianyu.map';
+    const found = findUserRecordByEmail(email);
+    if (!found) {
+      res.status(404).json({ error: '演示账号未初始化' });
+      return;
+    }
+    const token = generateSessionToken();
+    createSessionRecord(token, found.id, SESSION_TTL_MS);
+    res.json({ token, user: getUserFullProfile(found.id) });
+  });
+
+  router.post('/auth/logout', (req, res) => {
+    if (req.sessionToken) deleteSessionRecord(req.sessionToken);
+    res.json({ ok: true });
+  });
+
+  // ================== Users & Map Public Avatars ==================
+  router.get('/users/me', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    res.json({ user: getUserFullProfile(uid) });
+  });
+
+  router.patch('/users/me', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const updated = updateUserFullProfile(uid, req.body || {});
+    res.json({ user: updated });
+  });
+
+  router.get('/users/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const profile = getUserFullProfile(id);
+    if (!profile) {
+      res.status(404).json({ error: '用户不存在' });
+      return;
+    }
+    res.json({ user: profile });
+  });
+
+  router.get('/map/users', (req, res) => {
+    const city = typeof req.query.city === 'string' ? req.query.city : undefined;
+    res.json({ users: listPublicMapUsers(city) });
+  });
+
+  // ================== Avatar Studio ==================
+  router.get('/avatar/assets', (_req, res) => {
+    res.json({
+      assets: {
+        bodyTypes: [
+          { id: 'slim', label: '纤细少年/少女' },
+          { id: 'standard', label: '标准日系' },
+          { id: 'athletic', label: '活力运动' },
+        ],
+        faceShapes: [
+          { id: 'oval', label: '鹅蛋脸' },
+          { id: 'round', label: '元气圆脸' },
+          { id: 'sharp', label: '精致瓜子脸' },
+        ],
+        skinTones: ['#FFF0E5', '#FDE2D2', '#F5CFA8', '#E5B887'],
+        eyes: [
+          { id: 'sparkle', label: '星辰大眼' },
+          { id: 'calm', label: '清冷丹凤' },
+          { id: 'cat', label: '灵动猫眼' },
+          { id: 'gentle', label: '温柔下垂眼' },
+        ],
+        eyebrows: [
+          { id: 'natural', label: '自然眉' },
+          { id: 'arch', label: '英气挑眉' },
+          { id: 'soft', label: '温柔平眉' },
+        ],
+        mouths: [
+          { id: 'smile', label: '元气微笑' },
+          { id: 'grin', label: '露齿笑' },
+          { id: 'cat_mouth', label: '猫猫嘴 :3' },
+          { id: 'cool', label: '酷酷浅笑' },
+        ],
+        frontHairs: [
+          { id: 'bangs', label: '齐刘海' },
+          { id: 'side_part', label: '偏分斜刘海' },
+          { id: 'airy', label: '空气感刘海' },
+          { id: 'spiky', label: '碎发少年' },
+          { id: 'curtain', label: '八字刘海' },
+        ],
+        backHairs: [
+          { id: 'short', label: '利落短发' },
+          { id: 'bob', label: '日系波波头' },
+          { id: 'long_straight', label: '黑长直' },
+          { id: 'ponytail', label: '高马尾' },
+          { id: 'twin_tails', label: '双马尾' },
+        ],
+        hairColors: ['#2B2D42', '#3B2F2F', '#9D174D', '#1D4ED8', '#0F766E', '#D97706', '#7C3AED', '#E2E8F0'],
+        tops: [
+          { id: 'hoodie', label: '潮流卫衣' },
+          { id: 'shirt', label: 'Citywalk衬衫' },
+          { id: 'tee', label: '印花T恤' },
+          { id: 'knit', label: '针织毛衣' },
+          { id: 'sailor', label: '学院水手服' },
+        ],
+        topColors: ['#2563EB', '#EC4899', '#0F766E', '#EA580C', '#334155', '#7C3AED', '#F59E0B'],
+        bottoms: [
+          { id: 'jeans', label: '直筒牛仔裤' },
+          { id: 'shorts', label: '工装短裤' },
+          { id: 'skirt', label: '百褶短裙' },
+          { id: 'cargo', label: '机能工装裤' },
+        ],
+        coats: [
+          { id: 'none', label: '无外套' },
+          { id: 'trench', label: '长款风衣' },
+          { id: 'denim_jacket', label: '牛仔夹克' },
+          { id: 'cardigan', label: '针织开衫' },
+        ],
+        shoes: [
+          { id: 'sneakers', label: '运动板鞋' },
+          { id: 'boots', label: '马丁靴' },
+          { id: 'loafers', label: '乐福鞋' },
+        ],
+        hats: [
+          { id: 'none', label: '无帽子' },
+          { id: 'beret', label: '画家贝雷帽' },
+          { id: 'cap', label: '棒球帽' },
+          { id: 'beanie', label: '针织冷帽' },
+        ],
+        glasses: [
+          { id: 'none', label: '无眼镜' },
+          { id: 'round', label: '圆框眼镜' },
+          { id: 'square', label: '方框眼镜' },
+          { id: 'sunglasses', label: '潮流墨镜' },
+        ],
+        earrings: [
+          { id: 'none', label: '无耳饰' },
+          { id: 'stud', label: '银质耳钉' },
+          { id: 'hoop', label: '极简耳环' },
+        ],
+        bags: [
+          { id: 'none', label: '无背包' },
+          { id: 'crossbody', label: '斜挎帆布包' },
+          { id: 'backpack', label: '双肩旅行包' },
+          { id: 'camera_bag', label: '复古相机包' },
+        ],
+        accessories: [
+          { id: 'none', label: '无装饰' },
+          { id: 'camera', label: '挂脖胶片机' },
+          { id: 'headphones', label: '头戴耳机' },
+          { id: 'scarf', label: '格纹围巾' },
+        ],
+        bgColors: ['#DBEAFE', '#FCE7F3', '#CCFBF1', '#FEF3C7', '#E0E7FF', '#F1F5F9'],
+      },
+      compatibilityRules: [
+        { ifHat: 'cap', conflictBackHair: ['twin_tails', 'ponytail'], note: '戴棒球帽时自动收束高马尾/双马尾，避免穿模' },
+        { ifHat: 'beanie', conflictBackHair: ['ponytail'], note: '戴针织冷帽时自动调整发顶高度' },
+      ],
+    });
+  });
+
+  router.get('/avatar/config', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    res.json({ config: getUserAvatarConfig(uid) });
+  });
+
+  router.put('/avatar/config', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const saved = saveUserAvatarConfig(uid, req.body as Partial<AvatarConfig>);
+    res.json({ config: saved });
+  });
+
+  router.get('/avatar/outfits', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    const rows = db
+      .prepare('SELECT id, name, config_json, created_at FROM avatar_outfits WHERE user_id = ? ORDER BY id DESC')
+      .all(uid) as Array<{ id: number; name: string; config_json: string; created_at: string }>;
+    res.json({
+      outfits: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        config: JSON.parse(r.config_json),
+        createdAt: r.created_at,
+      })),
+    });
+  });
+
+  router.post('/avatar/outfits', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const name = String(req.body?.name || '我的穿搭方案').trim();
+    const config = req.body?.config || getUserAvatarConfig(uid);
+    const db = getDb();
+    const now = new Date().toISOString();
+    const r = db
+      .prepare('INSERT INTO avatar_outfits (user_id, name, config_json, created_at) VALUES (?, ?, ?, ?)')
+      .run(uid, name, JSON.stringify(config), now);
+    res.status(201).json({ id: Number(r.lastInsertRowid), name, config, createdAt: now });
+  });
+
+  // ================== Places (Amap Wrapper) ==================
+  router.get('/places', async (req, res) => {
+    const q = String(req.query.q || '景点').trim();
+    const city = String(req.query.city || '杭州').trim();
+    const result = await toolSearchPlaces({ keywords: q, city, limit: 12 });
+    res.json({ places: result.data, summary: result.summary });
+  });
+
+  router.get('/places/nearby', async (req, res) => {
+    const lng = Number(req.query.lng || 120.1551);
+    const lat = Number(req.query.lat || 30.2588);
+    const keywords = String(req.query.keywords || '');
+    const radius = Number(req.query.radius || 2000);
+    const city = String(req.query.city || '杭州');
+    const result = await toolNearbyPlaces({ lng, lat, keywords, radius, city });
+    res.json({ places: result.data, summary: result.summary });
+  });
+
+  router.get('/places/route', async (req, res) => {
+    const origLng = Number(req.query.origLng);
+    const origLat = Number(req.query.origLat);
+    const destLng = Number(req.query.destLng);
+    const destLat = Number(req.query.destLat);
+    const mode = (String(req.query.mode || 'transit') as 'walking' | 'bicycling' | 'driving' | 'transit');
+    const city = String(req.query.city || '杭州');
+    if (![origLng, origLat, destLng, destLat].every(Number.isFinite)) {
+      res.status(400).json({ error: '缺少有效的起终点坐标' });
+      return;
+    }
+    const result = await toolPlanRoute({
+      origin: { lng: origLng, lat: origLat },
+      destination: { lng: destLng, lat: destLat },
+      mode,
+      city,
+    });
+    res.json({ route: result.data, summary: result.summary });
+  });
+
+  router.get('/places/weather', async (req, res) => {
+    const city = String(req.query.city || '杭州');
+    const result = await toolGetWeather({ city });
+    res.json({ weather: result.data, summary: result.summary });
+  });
+
+  router.get('/places/:id', async (req, res) => {
+    const detail = await getAmapPoiDetail(req.params.id, { lng: 120.1551, lat: 30.2588 });
+    res.json({ place: detail });
+  });
+
+  // ================== Activities ==================
+  router.get('/activities', (req, res) => {
+    const items = listActivities({
+      city: typeof req.query.city === 'string' ? req.query.city : undefined,
+      category: typeof req.query.category === 'string' ? req.query.category : undefined,
+      keyword: typeof req.query.q === 'string' ? req.query.q : undefined,
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      viewerUserId: req.user?.id,
+    });
+    res.json({ activities: items });
+  });
+
+  router.post('/activities', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const b = req.body || {};
+    if (!b.title || !b.placeName || !b.city) {
+      res.status(400).json({ error: '请填写活动标题、地点和城市' });
+      return;
+    }
+    const created = createActivityRecord(uid, {
+      title: String(b.title),
+      category: (b.category as ActivityCategory) || '旅游',
+      timeType: b.timeType || 'short',
+      description: String(b.description || '欢迎同频朋友一起参加！'),
+      placeName: String(b.placeName),
+      poiId: String(b.poiId || ''),
+      city: String(b.city),
+      address: String(b.address || b.placeName),
+      lng: Number(b.lng || 120.1551),
+      lat: Number(b.lat || 30.2588),
+      startTime: String(b.startTime || '2026-12-20 14:00'),
+      endTime: String(b.endTime || '2026-12-20 17:30'),
+      capacity: Number(b.capacity || 6),
+      budgetPerPerson: Number(b.budgetPerPerson || 50),
+      conditions: String(b.conditions || '友善守时，AA制'),
+      isPaid: Boolean(b.isPaid),
+      price: Number(b.price || 0),
+      needsApproval: Boolean(b.needsApproval),
+      contactInfo: String(b.contactInfo || '活动群内联系'),
+      isMerchantActivity: req.user?.role === 'commercial' && Boolean(b.isMerchantActivity),
+    });
+    res.status(201).json({ activity: created });
+  });
+
+  router.get('/activities/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const act = getActivityById(id, req.user?.id);
+    if (!act) {
+      res.status(404).json({ error: '活动不存在' });
+      return;
+    }
+    const members = listActivityMembers(id);
+    const db = getDb();
+    const reviews = db
+      .prepare(
+        `SELECT r.id, r.rating, r.comment, r.created_at, u.display_name
+         FROM activity_reviews r JOIN users u ON u.id = r.user_id
+         WHERE r.activity_id = ? ORDER BY r.id DESC`
+      )
+      .all(id);
+    res.json({ activity: act, members, reviews });
+  });
+
+  router.post('/activities/:id/join', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const id = Number(req.params.id);
+    const result = joinActivityRecord(id, uid);
+    if (!result.ok) {
+      res.status(400).json({ error: result.message });
+      return;
+    }
+    res.json({ ...result, activity: getActivityById(id, uid), members: listActivityMembers(id) });
+  });
+
+  router.post('/activities/:id/leave', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const id = Number(req.params.id);
+    const ok = leaveActivityRecord(id, uid);
+    res.json({ ok, activity: getActivityById(id, uid), members: listActivityMembers(id) });
+  });
+
+  router.post('/activities/:id/members/:memberId/review', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const actId = Number(req.params.id);
+    const memberId = Number(req.params.memberId);
+    const decision = req.body?.status === 'rejected' ? 'rejected' : 'approved';
+    const act = getActivityById(actId, uid);
+    if (!act || act.creatorId !== uid) {
+      res.status(403).json({ error: '仅活动发起人可审核成员' });
+      return;
+    }
+    const db = getDb();
+    db.prepare('UPDATE activity_members SET status = ? WHERE id = ? AND activity_id = ?').run(
+      decision,
+      memberId,
+      actId
+    );
+    res.json({ ok: true, members: listActivityMembers(actId) });
+  });
+
+  router.post('/activities/:id/reviews', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const actId = Number(req.params.id);
+    const rating = Math.min(5, Math.max(1, Number(req.body?.rating || 5)));
+    const comment = String(req.body?.comment || '').trim();
+    if (!comment) {
+      res.status(400).json({ error: '请填写评价内容' });
+      return;
+    }
+    const db = getDb();
+    db.prepare(
+      'INSERT INTO activity_reviews (activity_id, user_id, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(actId, uid, rating, comment, new Date().toISOString());
+    res.status(201).json({ ok: true });
+  });
+
+  // ================== Partner Matching & Social ==================
+  router.get('/matching/recommendations', (req, res) => {
+    const uid = req.user?.id ?? 0;
+    const city = typeof req.query.city === 'string' && req.query.city ? req.query.city : undefined;
+    const interest = typeof req.query.interest === 'string' && req.query.interest ? req.query.interest : undefined;
+    const maxBudget = req.query.maxBudget ? Number(req.query.maxBudget) : undefined;
+    const list = recommendPartners(uid, { city, interest, maxBudget });
+    res.json({ recommendations: list });
+  });
+
+  router.post('/matching/requests', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const targetUserId = Number(req.body?.targetUserId);
+    const note = String(req.body?.note || '你好，看到我们兴趣很同频，想约一起探索城市！');
+    if (!targetUserId || targetUserId === uid) {
+      res.status(400).json({ error: '无效的目标用户' });
+      return;
+    }
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO user_relations (from_user_id, to_user_id, relation_type, status, note, created_at)
+       VALUES (?, ?, 'partner_request', 'pending', ?, ?)
+       ON CONFLICT(from_user_id, to_user_id, relation_type) DO UPDATE SET status = 'pending', note = excluded.note`
+    ).run(uid, targetUserId, note, now);
+
+    const me = getUserFullProfile(uid);
+    db.prepare(
+      `INSERT INTO notifications (user_id, title, body, category, is_read, created_at)
+       VALUES (?, '收到新的搭子同行申请', ?, 'social', 0, ?)`
+    ).run(targetUserId, `${me?.displayName ?? '有伙伴'} 向你发起同行申请：${note}`, now);
+
+    // Ensure direct conversation exists so they can chat
+    const convs = db
+      .prepare(`SELECT id, participant_ids_json FROM conversations WHERE type = 'direct'`)
+      .all() as Array<{ id: number; participant_ids_json: string }>;
+    let conv = convs.find((c) => {
+      const ids = JSON.parse(c.participant_ids_json) as number[];
+      return ids.includes(uid) && ids.includes(targetUserId);
+    });
+    if (!conv) {
+      const target = getUserFullProfile(targetUserId);
+      const r = db
+        .prepare(
+          `INSERT INTO conversations (type, title, activity_id, participant_ids_json, created_at)
+           VALUES ('direct', ?, NULL, ?, ?)`
+        )
+        .run(`${me?.displayName ?? '我'} & ${target?.displayName ?? '搭子'}`, JSON.stringify([uid, targetUserId]), now);
+      const convId = Number(r.lastInsertRowid);
+      db.prepare('INSERT INTO messages (conversation_id, sender_id, content, msg_type, created_at) VALUES (?, ?, ?, ?, ?)').run(
+        convId,
+        uid,
+        note,
+        'text',
+        now
+      );
+      conv = { id: convId, participant_ids_json: JSON.stringify([uid, targetUserId]) };
+    }
+
+    res.status(201).json({ ok: true, conversationId: conv.id });
+  });
+
+  router.post('/social/follow', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const targetUserId = Number(req.body?.targetUserId);
+    const db = getDb();
+    db.prepare(
+      `INSERT OR IGNORE INTO user_relations (from_user_id, to_user_id, relation_type, status, note, created_at)
+       VALUES (?, ?, 'follow', 'active', '', ?)`
+    ).run(uid, targetUserId, new Date().toISOString());
+    res.json({ ok: true });
+  });
+
+  router.post('/social/block', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const targetUserId = Number(req.body?.targetUserId);
+    const db = getDb();
+    db.prepare(
+      `INSERT OR IGNORE INTO user_relations (from_user_id, to_user_id, relation_type, status, note, created_at)
+       VALUES (?, ?, 'block', 'active', '', ?)`
+    ).run(uid, targetUserId, new Date().toISOString());
+    res.json({ ok: true });
+  });
+
+  router.post('/social/report', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const targetType = String(req.body?.targetType || 'post');
+    const targetId = Number(req.body?.targetId || 0);
+    const reason = String(req.body?.reason || '内容违规/骚扰');
+    const db = getDb();
+    db.prepare(
+      `INSERT INTO reports (reporter_id, target_type, target_id, reason, status, created_at)
+       VALUES (?, ?, ?, ?, 'pending', ?)`
+    ).run(uid, targetType, targetId, reason, new Date().toISOString());
+    res.status(201).json({ ok: true, message: '举报已提交，平台管理员将尽快核实处理' });
+  });
+
+  // ================== Trips & AI Agent ==================
+  router.get('/trips', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    res.json({ trips: listTrips(uid) });
+  });
+
+  router.post('/trips', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const b = req.body || {};
+    if (!b.title || !b.city) {
+      res.status(400).json({ error: '请填写行程标题和目的地城市' });
+      return;
+    }
+    const trip = createTripRecord(uid, {
+      title: String(b.title),
+      city: String(b.city),
+      startDate: String(b.startDate || '2026-12-20'),
+      endDate: String(b.endDate || '2026-12-21'),
+      budget: Number(b.budget || 800),
+      preferences: Array.isArray(b.preferences) ? b.preferences : [],
+      transportMode: b.transportMode || 'transit',
+      source: b.source === 'ai' ? 'ai' : 'manual',
+      aiSummary: String(b.aiSummary || ''),
+      budgetBasis: String(b.budgetBasis || ''),
+      stops: Array.isArray(b.stops) ? b.stops : [],
+    });
+    res.status(201).json({ trip });
+  });
+
+  router.post('/trips/:id/stops', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const tripId = Number(req.params.id);
+    const db = getDb();
+    const trip = db.prepare('SELECT id, user_id FROM trips WHERE id = ?').get(tripId) as
+      | { id: number; user_id: number }
+      | undefined;
+    if (!trip || trip.user_id !== uid) {
+      res.status(404).json({ error: '行程不存在' });
+      return;
+    }
+    const b = req.body || {};
+    db.prepare(
+      `INSERT INTO trip_stops (trip_id, day_index, order_index, poi_id, name, address, category, lng, lat, estimated_cost, duration_minutes, note, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      tripId,
+      Number(b.dayIndex || 1),
+      Number(b.orderIndex || 1),
+      String(b.poiId || ''),
+      String(b.name || '未命名地点'),
+      String(b.address || ''),
+      String(b.category || '景点'),
+      Number(b.lng || 120.1551),
+      Number(b.lat || 30.2588),
+      Number(b.estimatedCost || 0),
+      Number(b.durationMinutes || 90),
+      String(b.note || ''),
+      String(b.source || 'manual')
+    );
+    const updated = listTrips(uid).find((t) => t.id === tripId);
+    res.status(201).json({ trip: updated });
+  });
+
+  router.delete('/trips/:id/stops/:stopId', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const tripId = Number(req.params.id);
+    const stopId = Number(req.params.stopId);
+    const db = getDb();
+    const trip = db.prepare('SELECT id, user_id FROM trips WHERE id = ?').get(tripId) as
+      | { id: number; user_id: number }
+      | undefined;
+    if (!trip || trip.user_id !== uid) {
+      res.status(404).json({ error: '行程不存在' });
+      return;
+    }
+    db.prepare('DELETE FROM trip_stops WHERE id = ? AND trip_id = ?').run(stopId, tripId);
+    const updated = listTrips(uid).find((t) => t.id === tripId);
+    res.json({ trip: updated });
+  });
+
+  router.post('/trips/:id/ai-plan', async (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const prompt = String(req.body?.prompt || '帮我规划两天轻松城市探索');
+    const city = String(req.body?.city || '杭州');
+    const result = await runCityMateAgent({ message: prompt, city, userId: uid });
+    res.json(result);
+  });
+
+  router.post('/agent/chat', async (req, res) => {
+    const message = String(req.body?.message || '').trim();
+    if (!message) {
+      res.status(400).json({ error: '请输入旅行或探索需求' });
+      return;
+    }
+    const city = typeof req.body?.city === 'string' ? req.body.city : '杭州';
+    const result = await runCityMateAgent({
+      message,
+      city,
+      userId: req.user?.id ?? 0,
+    });
+    res.json(result);
+  });
+
+  // ================== Moments Posts ==================
+  router.get('/posts', (req, res) => {
+    const city = typeof req.query.city === 'string' && req.query.city ? req.query.city : undefined;
+    res.json({ posts: listMomentPosts(req.user?.id ?? 0, city) });
+  });
+
+  router.post('/posts', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const content = String(req.body?.content || '').trim();
+    if (!content) {
+      res.status(400).json({ error: '请输入动态内容' });
+      return;
+    }
+    const db = getDb();
+    const now = new Date().toISOString();
+    const r = db
+      .prepare(
+        `INSERT INTO posts (user_id, content, images_json, city, place_name, poi_id, lng, lat, activity_id, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?)`
+      )
+      .run(
+        uid,
+        content,
+        JSON.stringify(Array.isArray(req.body?.images) ? req.body.images : []),
+        String(req.body?.city || '杭州'),
+        String(req.body?.placeName || ''),
+        String(req.body?.poiId || ''),
+        req.body?.lng != null ? Number(req.body.lng) : null,
+        req.body?.lat != null ? Number(req.body.lat) : null,
+        req.body?.activityId != null ? Number(req.body.activityId) : null,
+        now
+      );
+    const posts = listMomentPosts(uid);
+    res.status(201).json({ post: posts.find((p) => p.id === Number(r.lastInsertRowid)) });
+  });
+
+  router.post('/posts/:id/like', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const postId = Number(req.params.id);
+    const db = getDb();
+    const exists = db.prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ?').get(postId, uid);
+    if (exists) {
+      db.prepare('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?').run(postId, uid);
+    } else {
+      db.prepare('INSERT INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)').run(
+        postId,
+        uid,
+        new Date().toISOString()
+      );
+    }
+    res.json({ liked: !exists });
+  });
+
+  router.post('/posts/:id/favorite', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const postId = Number(req.params.id);
+    const db = getDb();
+    const exists = db.prepare('SELECT 1 FROM post_favorites WHERE post_id = ? AND user_id = ?').get(postId, uid);
+    if (exists) {
+      db.prepare('DELETE FROM post_favorites WHERE post_id = ? AND user_id = ?').run(postId, uid);
+    } else {
+      db.prepare('INSERT INTO post_favorites (post_id, user_id, created_at) VALUES (?, ?, ?)').run(
+        postId,
+        uid,
+        new Date().toISOString()
+      );
+    }
+    res.json({ favorited: !exists });
+  });
+
+  router.get('/posts/:id/comments', (req, res) => {
+    const postId = Number(req.params.id);
+    const db = getDb();
+    const rows = db
+      .prepare(
+        `SELECT c.id, c.content, c.created_at, c.user_id, u.display_name
+         FROM post_comments c JOIN users u ON u.id = c.user_id
+         WHERE c.post_id = ? ORDER BY c.id ASC`
+      )
+      .all(postId) as Array<{ id: number; content: string; created_at: string; user_id: number; display_name: string }>;
+    res.json({
+      comments: rows.map((r) => ({
+        id: r.id,
+        content: r.content,
+        createdAt: r.created_at,
+        userId: r.user_id,
+        nickname: r.display_name,
+        avatarConfig: getUserAvatarConfig(r.user_id),
+      })),
+    });
+  });
+
+  router.post('/posts/:id/comments', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const postId = Number(req.params.id);
+    const content = String(req.body?.content || '').trim();
+    if (!content) {
+      res.status(400).json({ error: '请输入评论内容' });
+      return;
+    }
+    const db = getDb();
+    const now = new Date().toISOString();
+    const r = db
+      .prepare('INSERT INTO post_comments (post_id, user_id, content, created_at) VALUES (?, ?, ?, ?)')
+      .run(postId, uid, content, now);
+    res.status(201).json({ id: Number(r.lastInsertRowid), content, createdAt: now });
+  });
+
+  // ================== Chat & Notifications ==================
+  router.get('/conversations', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    const rows = db.prepare('SELECT * FROM conversations ORDER BY id DESC').all() as Array<{
+      id: number;
+      type: string;
+      title: string;
+      activity_id: number | null;
+      participant_ids_json: string;
+      created_at: string;
+    }>;
+    const mine = rows.filter((r) => (JSON.parse(r.participant_ids_json) as number[]).includes(uid));
+    res.json({
+      conversations: mine.map((c) => {
+        const lastMsg = db
+          .prepare('SELECT content, created_at FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1')
+          .get(c.id) as { content: string; created_at: string } | undefined;
+        return {
+          id: c.id,
+          type: c.type,
+          title: c.title,
+          activityId: c.activity_id,
+          lastMessage: lastMsg?.content || '暂无消息',
+          lastTime: lastMsg?.created_at || c.created_at,
+        };
+      }),
+    });
+  });
+
+  router.get('/conversations/:id/messages', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const convId = Number(req.params.id);
+    const db = getDb();
+    const rows = db
+      .prepare(
+        `SELECT m.id, m.sender_id, m.content, m.msg_type, m.created_at, u.display_name
+         FROM messages m JOIN users u ON u.id = m.sender_id
+         WHERE m.conversation_id = ? ORDER BY m.id ASC`
+      )
+      .all(convId) as Array<{
+      id: number;
+      sender_id: number;
+      content: string;
+      msg_type: string;
+      created_at: string;
+      display_name: string;
+    }>;
+    res.json({
+      messages: rows.map((m) => ({
+        id: m.id,
+        senderId: m.sender_id,
+        senderName: m.display_name,
+        avatarConfig: getUserAvatarConfig(m.sender_id),
+        content: m.content,
+        msgType: m.msg_type,
+        createdAt: m.created_at,
+      })),
+    });
+  });
+
+  router.post('/conversations/:id/messages', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const convId = Number(req.params.id);
+    const content = String(req.body?.content || '').trim();
+    if (!content) {
+      res.status(400).json({ error: '消息内容不能为空' });
+      return;
+    }
+    const db = getDb();
+    const now = new Date().toISOString();
+    const r = db
+      .prepare('INSERT INTO messages (conversation_id, sender_id, content, msg_type, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(convId, uid, content, 'text', now);
+    res.status(201).json({ id: Number(r.lastInsertRowid), content, createdAt: now });
+  });
+
+  router.get('/notifications', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    const rows = db
+      .prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 30')
+      .all(uid) as Array<{
+      id: number;
+      title: string;
+      body: string;
+      category: string;
+      is_read: number;
+      created_at: string;
+    }>;
+    res.json({
+      notifications: rows.map((n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        category: n.category,
+        isRead: n.is_read === 1,
+        createdAt: n.created_at,
+      })),
+    });
+  });
+
+  router.post('/notifications/read-all', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(uid);
+    res.json({ ok: true });
+  });
+
+  // ================== Merchants ==================
+  router.get('/merchants/public', (_req, res) => {
+    const db = getDb();
+    const merchants = db.prepare(`SELECT * FROM merchants WHERE status = 'approved' ORDER BY id DESC`).all();
+    const coupons = db
+      .prepare(
+        `SELECT c.*, m.store_name FROM coupons c JOIN merchants m ON m.id = c.merchant_id
+         WHERE m.status = 'approved' ORDER BY c.id DESC`
+      )
+      .all();
+    res.json({ merchants, coupons });
+  });
+
+  router.post('/merchants/apply', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const b = req.body || {};
+    if (!b.merchantName || !b.storeName || !b.address) {
+      res.status(400).json({ error: '请填写商家名称、门店名称和地址' });
+      return;
+    }
+    const db = getDb();
+    const now = new Date().toISOString();
+    const r = db
+      .prepare(
+        `INSERT INTO merchants (user_id, merchant_name, store_name, city, address, lng, lat, category, contact, license_note, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+      )
+      .run(
+        uid,
+        String(b.merchantName),
+        String(b.storeName),
+        String(b.city || '杭州'),
+        String(b.address),
+        Number(b.lng || 120.1604),
+        Number(b.lat || 30.2649),
+        String(b.category || '咖啡社交'),
+        String(b.contact || ''),
+        String(b.licenseNote || ''),
+        now
+      );
+    res.status(201).json({ id: Number(r.lastInsertRowid), status: 'pending' });
+  });
+
+  router.get('/merchants/me', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    const merchant = db.prepare('SELECT * FROM merchants WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(uid) as
+      | Record<string, unknown>
+      | undefined;
+    const coupons = merchant
+      ? db.prepare('SELECT * FROM coupons WHERE merchant_id = ? ORDER BY id DESC').all(Number(merchant.id))
+      : [];
+    const activities = listActivities({ viewerUserId: uid }).filter((a) => a.creatorId === uid);
+    res.json({ merchant: merchant || null, coupons, activities });
+  });
+
+  router.post('/merchants/coupons', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    const merchant = db.prepare('SELECT * FROM merchants WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(uid) as
+      | { id: number; city: string }
+      | undefined;
+    if (!merchant) {
+      res.status(400).json({ error: '请先完成商家入驻' });
+      return;
+    }
+    const b = req.body || {};
+    const now = new Date().toISOString();
+    const r = db
+      .prepare(
+        `INSERT INTO coupons (merchant_id, title, discount_text, city, valid_until, total_count, claimed_count, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+      )
+      .run(
+        merchant.id,
+        String(b.title || '到店消费立减券'),
+        String(b.discountText || '满50减10'),
+        merchant.city,
+        String(b.validUntil || '2026-12-31'),
+        Number(b.totalCount || 100),
+        now
+      );
+    res.status(201).json({ id: Number(r.lastInsertRowid) });
+  });
+
+  router.get('/merchants/statistics', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const activities = listActivities({ viewerUserId: uid }).filter((a) => a.creatorId === uid);
+    const totalMembers = activities.reduce((s, a) => s + a.memberCount, 0);
+    res.json({
+      stats: {
+        publishedActivities: activities.length,
+        totalSignups: totalMembers,
+        estimatedExposure: activities.length * 420 + totalMembers * 35,
+        conversionRatePct: activities.length > 0 ? Math.min(48, Math.round((totalMembers / (activities.length * 10)) * 100)) : 0,
+      },
+    });
+  });
+
+  // ================== Admin ==================
+  router.get('/admin/overview', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    const userCount = (db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c;
+    const actCount = (db.prepare('SELECT COUNT(*) as c FROM activities').get() as { c: number }).c;
+    const memberCount = (db.prepare('SELECT COUNT(*) as c FROM activity_members').get() as { c: number }).c;
+    const merchantCount = (db.prepare('SELECT COUNT(*) as c FROM merchants').get() as { c: number }).c;
+    const postCount = (db.prepare('SELECT COUNT(*) as c FROM posts').get() as { c: number }).c;
+    const tripCount = (db.prepare('SELECT COUNT(*) as c FROM trips').get() as { c: number }).c;
+    const reportCount = (db.prepare(`SELECT COUNT(*) as c FROM reports WHERE status = 'pending'`).get() as { c: number }).c;
+    res.json({
+      stats: {
+        userCount,
+        actCount,
+        memberCount,
+        merchantCount,
+        postCount,
+        tripCount,
+        pendingReports: reportCount,
+      },
+    });
+  });
+
+  router.get('/admin/users', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    const rows = db
+      .prepare(
+        `SELECT u.id, u.email, u.display_name, u.role, u.default_city, u.created_at, COALESCE(p.status, 'active') as status
+         FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id ORDER BY u.id ASC`
+      )
+      .all();
+    res.json({ users: rows });
+  });
+
+  router.patch('/admin/users/:id', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    if (req.user?.role !== 'admin') {
+      res.status(403).json({ error: '需要管理员权限' });
+      return;
+    }
+    const targetId = Number(req.params.id);
+    const status = req.body?.status === 'banned' ? 'banned' : 'active';
+    const db = getDb();
+    db.prepare('UPDATE user_profiles SET status = ? WHERE user_id = ?').run(status, targetId);
+    db.prepare(
+      'INSERT INTO audit_logs (actor_id, action, target_type, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(uid, `user_${status}`, 'user', targetId, `状态变更为 ${status}`, new Date().toISOString());
+    res.json({ ok: true });
+  });
+
+  router.get('/admin/merchants', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    res.json({ merchants: db.prepare('SELECT * FROM merchants ORDER BY id DESC').all() });
+  });
+
+  router.patch('/admin/merchants/:id/review', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    if (req.user?.role !== 'admin') {
+      res.status(403).json({ error: '需要管理员权限' });
+      return;
+    }
+    const status = req.body?.status === 'rejected' ? 'rejected' : 'approved';
+    const db = getDb();
+    db.prepare('UPDATE merchants SET status = ? WHERE id = ?').run(status, Number(req.params.id));
+    res.json({ ok: true });
+  });
+
+  router.patch('/admin/activities/:id/review', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    if (req.user?.role !== 'admin') {
+      res.status(403).json({ error: '需要管理员权限' });
+      return;
+    }
+    const status = req.body?.status || 'recruiting';
+    const db = getDb();
+    db.prepare('UPDATE activities SET status = ? WHERE id = ?').run(status, Number(req.params.id));
+    res.json({ ok: true });
+  });
+
+  router.get('/admin/reports', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const db = getDb();
+    res.json({ reports: db.prepare('SELECT * FROM reports ORDER BY id DESC').all() });
+  });
+
+  router.patch('/admin/reports/:id', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    if (req.user?.role !== 'admin') {
+      res.status(403).json({ error: '需要管理员权限' });
+      return;
+    }
+    const db = getDb();
+    db.prepare('UPDATE reports SET status = ? WHERE id = ?').run(
+      String(req.body?.status || 'resolved'),
+      Number(req.params.id)
+    );
+    res.json({ ok: true });
+  });
+
+  return router;
+}

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: citymate-app
+    runtime: docker
+    plan: free
+    envVars:
+      - key: PORT
+        value: "3001"
+      - key: AMAP_WEB_KEY
+        sync: false
