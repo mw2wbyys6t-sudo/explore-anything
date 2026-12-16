@@ -502,5 +502,41 @@ export async function refreshLiveIntel(): Promise<{ added: number; sources: stri
     // ignore network failure
   }
 
+  lastSyncAt = new Date().toISOString();
   return { added, sources };
+}
+
+let lastSyncAt: string | null = null;
+let schedulerStarted = false;
+
+export function getIntelSyncStatus() {
+  return {
+    autoSyncEnabled: true,
+    intervalHours: 24,
+    lastSyncAt,
+  };
+}
+
+export function startDailyIntelScheduler(): void {
+  if (schedulerStarted) return;
+  schedulerStarted = true;
+  const ONE_DAY_MS = 1000 * 60 * 60 * 24;
+
+  // Initial background sync 5s after boot
+  setTimeout(() => {
+    refreshLiveIntel()
+      .then((res) => {
+        console.log(`[intel-scheduler] 初始实时抓取完成，新增 ${res.added} 条 (${res.sources.join(', ')})`);
+      })
+      .catch(() => {});
+  }, 5000);
+
+  // Daily recurring sync every 24h
+  setInterval(() => {
+    refreshLiveIntel()
+      .then((res) => {
+        console.log(`[intel-scheduler] 每日定时抓取完成，新增 ${res.added} 条 (${res.sources.join(', ')})`);
+      })
+      .catch(() => {});
+  }, ONE_DAY_MS);
 }

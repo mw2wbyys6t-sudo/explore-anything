@@ -9,6 +9,7 @@ import { attachOptionalUser } from './auth.js';
 import { handleAmapSecurityProxy } from './amap/proxy.js';
 import { apiRouter } from './routes/api.js';
 import { createV1Router } from './routes/v1.js';
+import { startDailyIntelScheduler } from './intelHub.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -51,5 +52,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const app = createApp();
   app.listen(port, '0.0.0.0', () => {
     console.log(`[explore-anything] Backend listening on http://localhost:${port}`);
+    startDailyIntelScheduler();
   });
 }
