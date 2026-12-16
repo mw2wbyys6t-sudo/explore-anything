@@ -855,6 +855,8 @@ export function App() {
           showHeatmap={showHeatmap}
           drawingPolygon={drawingPolygon}
           polygonPoints={polygonPoints}
+          socialUsers={mapUsers}
+          showSocialAvatars={exploreMapMode === 'social'}
           onAddPolygonPoint={(pt) => setPolygonPoints((prev) => [...prev, pt])}
           onSelectPoi={handleSelectPoi}
           onHoverPoi={setHoveredPoiId}

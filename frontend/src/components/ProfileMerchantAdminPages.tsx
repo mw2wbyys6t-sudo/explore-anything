@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { v1Api } from '../api/v1';
 import type { ActivityRecord, TripRecord, UserFullProfile } from '../types';
-import { AnimeAvatar } from './AnimeAvatar';
+import { Avatar3D } from './Avatar3D';
 import type { CityMateRoute } from './CityMateHeader';
 
 const ALL_INTERESTS = ['摄影', '咖啡社交', '动漫', '美食', '看展', '运动', '旅游', 'Citywalk', '桌游'];
@@ -45,7 +45,7 @@ export const ProfilePage: React.FC<{
   return (
     <div className="cm-page-container">
       <div className="cm-card" style={{ flexDirection: 'row', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginBottom: 20 }}>
-        <AnimeAvatar config={user.avatarConfig} size={92} />
+        <Avatar3D config={user.avatarConfig} size={116} autoRotate interactive={false} />
         <div style={{ flex: 1, minWidth: 220 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h2 style={{ margin: 0, fontSize: 22 }}>{user.displayName}</h2>

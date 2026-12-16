@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { v1Api } from '../api/v1';
 import type { AvatarConfig } from '../types';
 import { AnimeAvatar, exportSvgToPng, FALLBACK_AVATAR } from './AnimeAvatar';
+import { Avatar3D } from './Avatar3D';
 
 interface AvatarStudioPageProps {
   initialConfig: AvatarConfig;
@@ -94,11 +95,13 @@ function pick<T>(arr: readonly T[]): T {
 
 export const AvatarStudioPage: React.FC<AvatarStudioPageProps> = ({ initialConfig, onSaved }) => {
   const [config, setConfig] = useState<AvatarConfig>(initialConfig);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [fullBody, setFullBody] = useState(true);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [outfits, setOutfits] = useState<Array<{ id: number; name: string; config: AvatarConfig }>>([]);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     setConfig(initialConfig);
@@ -171,7 +174,20 @@ export const AvatarStudioPage: React.FC<AvatarStudioPageProps> = ({ initialConfi
           <button type="button" className="cm-btn-secondary" onClick={() => setConfig(FALLBACK_AVATAR)}>
             恢复默认
           </button>
-          <button type="button" className="cm-btn-secondary" onClick={() => exportSvgToPng(svgRef.current)}>
+          <button
+            type="button"
+            className="cm-btn-secondary"
+            onClick={() => {
+              if (viewMode === '3d' && canvasRef.current) {
+                const a = document.createElement('a');
+                a.download = 'citymate-avatar-3d.png';
+                a.href = canvasRef.current.toDataURL('image/png');
+                a.click();
+              } else {
+                exportSvgToPng(svgRef.current);
+              }
+            }}
+          >
             导出 PNG 头像
           </button>
           <button type="button" className="cm-btn-primary" disabled={saving} onClick={handleSave}>
@@ -189,22 +205,35 @@ export const AvatarStudioPage: React.FC<AvatarStudioPageProps> = ({ initialConfi
       <div className="cm-grid-2" style={{ gridTemplateColumns: '340px 1fr' }}>
         {/* Preview Column */}
         <div className="cm-card" style={{ alignItems: 'center', textAlign: 'center' }}>
-          <AnimeAvatar config={config} size={230} showFullBody={fullBody} svgRef={svgRef} />
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          {viewMode === '3d' ? (
+            <Avatar3D config={config} size={240} autoRotate canvasRef={canvasRef} />
+          ) : (
+            <AnimeAvatar config={config} size={230} showFullBody={fullBody} svgRef={svgRef} />
+          )}
+          <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
             <button
               type="button"
-              className={fullBody ? 'cm-btn-primary' : 'cm-btn-secondary'}
-              onClick={() => setFullBody(true)}
+              className={viewMode === '3d' ? 'cm-btn-primary' : 'cm-btn-secondary'}
+              onClick={() => setViewMode('3d')}
             >
-              全身穿搭
+              3D 立体潮玩
             </button>
             <button
               type="button"
-              className={!fullBody ? 'cm-btn-primary' : 'cm-btn-secondary'}
-              onClick={() => setFullBody(false)}
+              className={viewMode === '2d' ? 'cm-btn-primary' : 'cm-btn-secondary'}
+              onClick={() => setViewMode('2d')}
             >
-              头像预览
+              2D 平面
             </button>
+            {viewMode === '2d' && (
+              <button
+                type="button"
+                className="cm-btn-secondary"
+                onClick={() => setFullBody((v) => !v)}
+              >
+                {fullBody ? '切为头像' : '切为全身'}
+              </button>
+            )}
             <button type="button" className="cm-btn-secondary" onClick={handleSaveOutfit}>
               存为穿搭
             </button>
