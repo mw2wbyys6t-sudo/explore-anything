@@ -1,7 +1,14 @@
 import https from 'node:https';
 import { getDb } from './db.js';
 
-export type IntelCategory = 'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool';
+export type IntelCategory =
+  | 'ai_contest'
+  | 'opc_community'
+  | 'free_api'
+  | 'dev_tool'
+  | 'industry_biz'
+  | 'design_media'
+  | 'policy_grant';
 
 export interface IntelItem {
   id: number;
@@ -358,9 +365,87 @@ function seedInitialIntel(): void {
       104.0694,
       30.5419,
     ],
+    [
+      'industry_biz',
+      '广交会 · 中国进出口商品交易会（广州琶洲）',
+      '覆盖机电、家居、消费品、纺织服装、大健康等全行业外贸与供应链对接，适合实体创业与跨境选品。',
+      '广交会官网',
+      'https://www.cantonfair.org.cn/',
+      ['全行业展会', '供应链', '跨境选品'],
+      '📍 广州 · 琶洲国际会展中心',
+      '广州',
+      '琶洲国际会展中心',
+      113.3616,
+      23.1003,
+    ],
+    [
+      'industry_biz',
+      '中国国际进口博览会 & 新消费品牌展（上海虹桥）',
+      '汇聚食品农产品、美妆日化、智能制造、服务贸易等全球品牌与渠道商，获取一线消费趋势与代理合作。',
+      '进博会官网',
+      'https://www.ciie.org/',
+      ['新消费', '品牌合作', '上海'],
+      '📍 上海 · 国家会展中心',
+      '上海',
+      '国家会展中心（上海）',
+      121.3005,
+      31.1883,
+    ],
+    [
+      'industry_biz',
+      '义乌国际商贸城 · 小微创业与实体/电商选品基地',
+      '全球最大的小商品集散中心，支持一件代发与小批量柔性定制，覆盖日用百货、文创礼品、宠物用品等全品类。',
+      '义乌购',
+      'https://www.yiwugo.com/',
+      ['实体创业', '供应链', '全品类'],
+      '📍 金华义乌 · 国际商贸城',
+      '杭州',
+      '义乌国际商贸城',
+      120.0956,
+      29.3189,
+    ],
+    [
+      'design_media',
+      '杭州白马湖文创中心 · 设计/非遗/动漫文创市集',
+      '集结独立设计师、插画师、手工非遗与国漫文创品牌，定期举办大型文创市集与商业联名对接。',
+      '杭州文创',
+      'https://www.hzwh.gov.cn/',
+      ['文创设计', '非遗手作', '线下市集'],
+      '📍 杭州 · 白马湖生态创意城',
+      '杭州',
+      '白马湖生态创意城',
+      120.1932,
+      30.1511,
+    ],
+    [
+      'design_media',
+      '小红书 / B站 / 抖音创作者激励与商业变现计划',
+      '面向美食、旅行、摄影、家居、知识科普等全行业内容创作者的流量扶持、商单对接与蒲公英/花火平台入口。',
+      '新媒体矩阵',
+      'https://pgy.xiaohongshu.com/',
+      ['新媒体', '内容变现', '全行业'],
+      '零门槛开通创作者变现',
+      '',
+      '',
+      0,
+      0,
+    ],
+    [
+      'policy_grant',
+      '全国青年创业补贴、创业担保贷款与小微企业税收减免',
+      '各地人社局面向高校毕业生、返乡创业者及个体工商户提供一次性创业补贴（5,000-20,000元）与贴息贷款。',
+      '国家政务服务',
+      'https://www.gjzwfw.gov.cn/',
+      ['创业补贴', '政策红利', '全行业通用'],
+      '最高可申请贴息创业贷款',
+      '',
+      '',
+      0,
+      0,
+    ],
   ];
   for (const [cat, title, summary, source, url, tags, highlight, city, placeName, lng, lat] of geoSeeds) {
-    insGeo.run(cat, title, summary, source, url, JSON.stringify(tags), highlight, city, placeName, lng, lat, now);
+    insGeo.run(cat, title, summary, source, url, JSON.stringify(tags), highlight, city, placeName, lng || null, lat || null, now);
   }
 }
 

@@ -2,7 +2,15 @@
 import { onMounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 
-type IntelCat = 'all' | 'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool';
+type IntelCat =
+  | 'all'
+  | 'ai_contest'
+  | 'opc_community'
+  | 'free_api'
+  | 'dev_tool'
+  | 'industry_biz'
+  | 'design_media'
+  | 'policy_grant';
 
 const emit = defineEmits<{
   (e: 'openOnMap', payload: { city: string; placeName: string; lng: number; lat: number }): void;
@@ -10,7 +18,14 @@ const emit = defineEmits<{
 
 interface IntelItem {
   id: number;
-  category: 'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool';
+  category:
+    | 'ai_contest'
+    | 'opc_community'
+    | 'free_api'
+    | 'dev_tool'
+    | 'industry_biz'
+    | 'design_media'
+    | 'policy_grant';
   title: string;
   summary: string;
   sourceName: string;
@@ -34,15 +49,18 @@ const showSubmit = ref(false);
 
 const newTitle = ref('');
 const newUrl = ref('');
-const newCat = ref<'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool'>('free_api');
+const newCat = ref<Exclude<IntelCat, 'all'>>('free_api');
 const newSummary = ref('');
 
 const TABS: Array<{ id: IntelCat; label: string }> = [
   { id: 'all', label: '全部情报' },
+  { id: 'industry_biz', label: '全行业展会与商机' },
+  { id: 'design_media', label: '设计 / 文创 / 新媒体' },
+  { id: 'policy_grant', label: '创业补贴与政策' },
   { id: 'ai_contest', label: 'AI 比赛与黑客松' },
   { id: 'opc_community', label: 'OPC 独立开发者社区' },
   { id: 'free_api', label: '免费 AI API 渠道' },
-  { id: 'dev_tool', label: 'OPC 开源基建（不重复造轮子）' },
+  { id: 'dev_tool', label: 'OPC 开源基建' },
 ];
 
 const CAT_LABELS: Record<string, string> = {
@@ -50,6 +68,9 @@ const CAT_LABELS: Record<string, string> = {
   opc_community: 'OPC 社区',
   free_api: '免费 API',
   dev_tool: '开源基建',
+  industry_biz: '行业商机',
+  design_media: '设计文创',
+  policy_grant: '政策补贴',
 };
 
 async function load() {

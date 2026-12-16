@@ -286,7 +286,14 @@ export const v1Api = {
     return v1Fetch<{
       items: Array<{
         id: number;
-        category: 'ai_contest' | 'opc_community' | 'free_api' | 'dev_tool';
+        category:
+          | 'ai_contest'
+          | 'opc_community'
+          | 'free_api'
+          | 'dev_tool'
+          | 'industry_biz'
+          | 'design_media'
+          | 'policy_grant';
         title: string;
         summary: string;
         sourceName: string;
