@@ -8,3 +8,7 @@ services:
         value: "3001"
       - key: AMAP_WEB_KEY
         value: "0d4e7207d0d7ba8198cb8e1017a55f8d"
+      - key: AMAP_JS_KEY
+        value: "0593d52b7b7adcb53221af724b434f38"
+      - key: AMAP_JS_SECRET
+        value: "6d54bd8b9172eee41d874f27db10ec99"
