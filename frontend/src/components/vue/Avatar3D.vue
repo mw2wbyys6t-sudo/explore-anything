@@ -401,16 +401,37 @@ function buildCharacter(rawCfg?: Partial<AvatarConfig> | null) {
 
   // === 5. Glasses ===
   if (c.glasses !== 'none') {
-    const frameMat = makeVinylMat('#0F172A', 0.2, 0.6);
+    const frameMat = makeVinylMat('#1E293B', 0.2, 0.65);
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: c.glasses === 'sunglasses' ? '#0F172A' : '#E0F2FE',
+      roughness: 0.1,
+      metalness: 0.2,
+      transparent: true,
+      opacity: c.glasses === 'sunglasses' ? 0.78 : 0.22,
+    });
     for (const side of [-1, 1]) {
-      const frame =
-        c.glasses === 'round'
-          ? new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.016, 10, 24), frameMat)
-          : new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.03), c.glasses === 'sunglasses' ? darkMat : frameMat);
-      frame.position.set(side * 0.21, -0.02, 0.57);
-      head.add(frame);
+      const gGroup = new THREE.Group();
+      gGroup.position.set(side * 0.21, -0.02, 0.57);
+      if (c.glasses === 'round') {
+        gGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.014, 10, 28), frameMat));
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.13, 24), lensMat);
+        gGroup.add(lens);
+      } else {
+        // Hollow rectangular frame (4 thin bars) + translucent lens
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.022, 0.024), frameMat);
+        topBar.position.y = 0.09;
+        const botBar = topBar.clone();
+        botBar.position.y = -0.09;
+        const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.19, 0.024), frameMat);
+        leftBar.position.x = -0.125;
+        const rightBar = leftBar.clone();
+        rightBar.position.x = 0.125;
+        const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.17), lensMat);
+        gGroup.add(topBar, botBar, leftBar, rightBar, lens);
+      }
+      head.add(gGroup);
     }
-    const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 8), frameMat);
+    const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.11, 8), frameMat);
     bridge.rotation.z = Math.PI / 2;
     bridge.position.set(0, 0.0, 0.57);
     head.add(bridge);
@@ -488,8 +509,8 @@ function initThree() {
 
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
-    camera.position.set(0, 0.28, 4.6);
-    camera.lookAt(0, -0.05, 0);
+    camera.position.set(0, 0.24, 5.25);
+    camera.lookAt(0, 0.04, 0);
 
     renderer = new THREE.WebGLRenderer({
       antialias: true,
