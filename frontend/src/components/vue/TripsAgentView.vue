@@ -2,6 +2,15 @@
 import { onMounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { AgentChatResponse, TripRecord, TripStopRecord } from '../../types';
+import {
+  VOICE_TIMBRES,
+  getSavedTimbre,
+  saveTimbre,
+  speakText,
+  startVoiceRecognition,
+  stopSpeaking,
+  type VoiceTimbreId,
+} from '../../utils/voiceEngine';
 
 const props = defineProps<{
   city: string;
@@ -21,6 +30,39 @@ const agentResult = ref<AgentChatResponse | null>(null);
 const editableStops = ref<TripStopRecord[]>([]);
 const trips = ref<TripRecord[]>([]);
 const msg = ref('');
+const timbre = ref<VoiceTimbreId>(getSavedTimbre());
+const listening = ref(false);
+const speaking = ref(false);
+let stopRec: (() => void) | null = null;
+
+function toggleVoiceInput() {
+  if (listening.value) {
+    stopRec?.();
+    listening.value = false;
+    return;
+  }
+  listening.value = true;
+  stopRec = startVoiceRecognition({
+    onInterim: (t) => (prompt.value = t),
+    onFinal: (t) => {
+      prompt.value = t;
+      void runAgent(t);
+    },
+    onEnd: () => (listening.value = false),
+    onError: (e) => {
+      msg.value = e;
+      listening.value = false;
+    },
+  });
+}
+
+function speakReply(text: string) {
+  saveTimbre(timbre.value);
+  speakText(text, timbre.value, {
+    onStart: () => (speaking.value = true),
+    onEnd: () => (speaking.value = false),
+  });
+}
 
 async function loadTrips() {
   try {
@@ -103,21 +145,51 @@ watch(
         style="display: flex; gap: 8px; padding: 6px; border-radius: 14px; background: rgba(255,255,255,0.72); border: 1px solid rgba(255,255,255,0.9)"
         @submit.prevent="prompt.trim() && runAgent(prompt.trim())"
       >
+        <button
+          type="button"
+          :class="listening ? 'glass-btn-primary' : 'glass-btn-secondary'"
+          :style="listening ? { background: 'linear-gradient(135deg,#e11d48,#f43f5e)' } : {}"
+          @click="toggleVoiceInput"
+        >
+          {{ listening ? '⏹ 聆听中' : '🎙️ 语音说需求' }}
+        </button>
         <input
           v-model="prompt"
           style="flex: 1; border: none; background: transparent; padding: 8px 10px; font-size: 13.5px; outline: none"
-          placeholder="输入旅行需求，例如：我准备在成都玩两天，预算800元..."
+          placeholder="输入或语音说出旅行需求，例如：我准备在成都玩两天，预算800元..."
         />
+        <select v-model="timbre" class="glass-pill" aria-label="选择播报音色" @change="saveTimbre(timbre)">
+          <option v-for="t in VOICE_TIMBRES" :key="t.id" :value="t.id">{{ t.label }}</option>
+        </select>
         <button type="submit" class="glass-btn-primary" :disabled="loading">
           {{ loading ? 'Agent 规划中...' : '生成 AI 旅行方案' }}
         </button>
       </form>
 
       <template v-if="agentResult">
-        <div style="display: flex; gap: 6px; flex-wrap: wrap">
-          <span v-for="(t, i) in agentResult.toolTraces" :key="i" class="glass-tag blue">
-            {{ t.tool }}: {{ t.summary }}
-          </span>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <span v-for="(t, i) in agentResult.toolTraces" :key="i" class="glass-tag blue">
+              {{ t.tool }}: {{ t.summary }}
+            </span>
+          </div>
+          <div style="display: flex; gap: 6px">
+            <button type="button" class="glass-btn-secondary" style="padding: 5px 11px; font-size: 12px" @click="speakReply(agentResult.reply)">
+              🔊 语音播报方案
+            </button>
+            <button
+              v-if="speaking"
+              type="button"
+              class="glass-btn-secondary"
+              style="padding: 5px 10px; font-size: 12px"
+              @click="
+                stopSpeaking();
+                speaking = false;
+              "
+            >
+              停止
+            </button>
+          </div>
         </div>
         <div style="padding: 14px; border-radius: 14px; background: rgba(255,255,255,0.62); font-size: 13.5px; line-height: 1.7; white-space: pre-wrap">
           {{ agentResult.reply }}

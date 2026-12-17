@@ -2,6 +2,13 @@
 import { ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { AvatarConfig } from '../../types';
+import {
+  VOICE_TIMBRES,
+  getSavedTimbre,
+  saveTimbre,
+  speakText,
+  type VoiceTimbreId,
+} from '../../utils/voiceEngine';
 import Avatar3D from './Avatar3D.vue';
 import AnimeAvatar from './AnimeAvatar.vue';
 
@@ -13,6 +20,20 @@ const viewMode = ref<'3d' | '2d'>('3d');
 const saving = ref(false);
 const statusMsg = ref('');
 const avatar3dRef = ref<InstanceType<typeof Avatar3D> | null>(null);
+const selectedTimbre = ref<VoiceTimbreId>(getSavedTimbre());
+const isSpeaking = ref(false);
+
+function previewTimbre(id: VoiceTimbreId) {
+  selectedTimbre.value = id;
+  saveTimbre(id);
+  const preset = VOICE_TIMBRES.find((t) => t.id === id);
+  if (preset) {
+    speakText(preset.sampleText, id, {
+      onStart: () => (isSpeaking.value = true),
+      onEnd: () => (isSpeaking.value = false),
+    });
+  }
+}
 
 watch(
   () => props.initialConfig,
@@ -110,15 +131,39 @@ async function handleSave() {
 
     <div class="glass-grid-2" style="grid-template-columns: 330px 1fr">
       <div class="glass-panel" style="padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 14px">
-        <Avatar3D v-if="viewMode === '3d'" ref="avatar3dRef" :config="config" :size="240" auto-rotate />
+        <Avatar3D
+          v-if="viewMode === '3d'"
+          ref="avatar3dRef"
+          :config="config"
+          :size="250"
+          :auto-rotate="!isSpeaking"
+          :speaking="isSpeaking"
+        />
         <AnimeAvatar v-else :config="config" :size="220" />
         <div style="display: flex; gap: 8px">
           <button type="button" :class="viewMode === '3d' ? 'glass-btn-primary' : 'glass-btn-secondary'" @click="viewMode = '3d'">
-            3D 立体潮玩
+            Three.js 真 3D
           </button>
           <button type="button" :class="viewMode === '2d' ? 'glass-btn-primary' : 'glass-btn-secondary'" @click="viewMode = '2d'">
             2D 平面
           </button>
+        </div>
+        <div style="width: 100%; border-top: 1px solid rgba(15,23,42,0.08); padding-top: 12px">
+          <div style="font-size: 12px; font-weight: 700; color: var(--ink-muted); margin-bottom: 8px">
+            专属声线（点击试听并触发 3D 说话口型）
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: center">
+            <button
+              v-for="t in VOICE_TIMBRES"
+              :key="t.id"
+              type="button"
+              :class="selectedTimbre === t.id ? 'glass-btn-primary' : 'glass-btn-secondary'"
+              style="padding: 4px 9px; font-size: 11.5px"
+              @click="previewTimbre(t.id)"
+            >
+              🔊 {{ t.label }}
+            </button>
+          </div>
         </div>
       </div>
 

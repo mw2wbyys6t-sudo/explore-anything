@@ -13,6 +13,7 @@ import PartnersView from './components/vue/PartnersView.vue';
 import ProfileMerchantAdminView from './components/vue/ProfileMerchantAdminView.vue';
 import SocialModals from './components/vue/SocialModals.vue';
 import TripsAgentView from './components/vue/TripsAgentView.vue';
+import VoiceCompanionModal from './components/vue/VoiceCompanionModal.vue';
 import type { RuntimeConfigInfo, UserFullProfile, UserProfile } from './types';
 
 const viewStage = ref<'login' | 'workspace'>('login');
@@ -26,6 +27,7 @@ const activityModalId = ref<number | null>(null);
 const createOpen = ref(false);
 const messagesOpen = ref(false);
 const notificationsOpen = ref(false);
+const voiceOpen = ref(false);
 const toast = ref('');
 
 function notify(msg: string) {
@@ -176,6 +178,32 @@ async function handleLogout() {
       @close-notifications="notificationsOpen = false"
       @changed="notify('操作已同步')"
     />
+
+    <VoiceCompanionModal
+      :open="voiceOpen"
+      :city="city"
+      :avatar-config="fullUser?.avatarConfig"
+      @close="voiceOpen = false"
+    />
+
+    <button
+      type="button"
+      class="glass-btn-primary"
+      style="
+        position: fixed;
+        right: 22px;
+        bottom: 24px;
+        z-index: 70;
+        border-radius: 999px;
+        padding: 11px 18px;
+        font-size: 13.5px;
+        background: linear-gradient(135deg, #2563eb 0%, #ec4899 100%);
+        box-shadow: 0 12px 28px rgba(37, 99, 235, 0.34);
+      "
+      @click="voiceOpen = true"
+    >
+      🎙️ 3D 语音伙伴
+    </button>
 
     <div
       v-if="toast"
