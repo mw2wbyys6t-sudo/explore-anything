@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { api } from '../../api/client';
 import { v1Api } from '../../api/v1';
 import type { ActivityRecord, PublicMapUser, RuntimeConfigInfo, UnifiedPoi } from '../../types';
-import Avatar3D from './Avatar3D.vue';
+import AnimeAvatar from './AnimeAvatar.vue';
 
 const props = defineProps<{
   city: string;
@@ -251,8 +251,8 @@ onUnmounted(() => {
         }"
         @click="amapInstance?.setCenter([u.lng, u.lat])"
       >
-        <div style="border-radius: 16px; padding: 3px; background: rgba(255,255,255,0.88); border: 2px solid #2563eb; box-shadow: 0 8px 24px rgba(37,99,235,0.25)">
-          <Avatar3D :config="u.avatarConfig" :size="56" auto-rotate :interactive="false" />
+        <div style="border-radius: 50%; padding: 3px; background: rgba(255,255,255,0.92); border: 2px solid #2563eb; box-shadow: 0 8px 24px rgba(37,99,235,0.28)">
+          <AnimeAvatar :config="u.avatarConfig" :size="48" />
         </div>
         <span style="background: rgba(15,23,42,0.82); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px">
           {{ u.nickname.split('·')[0].trim() }}

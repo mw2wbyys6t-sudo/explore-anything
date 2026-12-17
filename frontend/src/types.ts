@@ -234,6 +234,10 @@ export interface AvatarConfig {
   bag: 'none' | 'crossbody' | 'backpack' | 'camera_bag';
   accessory: 'none' | 'camera' | 'headphones' | 'scarf';
   bgColor: string;
+  vrmModel?: 'vroid_a' | 'vroid_b' | 'vroid_c';
+  expression?: 'neutral' | 'happy' | 'relaxed' | 'surprised';
+  lighting?: 'studio' | 'sunset' | 'sakura' | 'cyber';
+  cameraView?: 'bust' | 'full';
 }
 
 export interface UserFullProfile extends UserProfile {

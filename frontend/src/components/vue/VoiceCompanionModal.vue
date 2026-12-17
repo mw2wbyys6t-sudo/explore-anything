@@ -181,7 +181,7 @@ onUnmounted(() => {
           class="glass-panel"
           style="padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px"
         >
-          <Avatar3D :config="avatarConfig" :size="195" :auto-rotate="!speaking" :speaking="speaking" />
+          <Avatar3D :config="avatarConfig" :size="210" camera-view="bust" :auto-rotate="false" :speaking="speaking" />
           <div style="font-size: 12px; color: var(--ink-secondary); text-align: center">
             {{ speaking ? '正在为你语音播报...' : listening ? '正在认真听你说话...' : '随时可以和我语音对话' }}
           </div>

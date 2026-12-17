@@ -51,7 +51,7 @@ async function saveProfile() {
   <div class="glass-container">
     <template v-if="tab === 'profile'">
       <div class="glass-panel" style="padding: 22px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 20px">
-        <Avatar3D :config="user.avatarConfig" :size="116" auto-rotate :interactive="false" />
+        <Avatar3D :config="user.avatarConfig" :size="126" camera-view="bust" :auto-rotate="false" :interactive="false" />
         <div style="flex: 1; min-width: 220px">
           <h2 style="margin: 0; font-size: 22px">{{ user.displayName }}</h2>
           <div style="font-size: 13px; color: var(--ink-muted); margin-top: 4px">
