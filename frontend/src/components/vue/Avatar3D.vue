@@ -112,8 +112,8 @@ function applyLightingTheme() {
 function updateCameraFraming() {
   if (!camera || !controls) return;
   if (effectiveView.value === 'full') {
-    camera.position.set(0, 0.96, 3.45);
-    controls.target.set(0, 0.82, 0);
+    camera.position.set(0, 0.88, 3.85);
+    controls.target.set(0, 0.74, 0);
   } else {
     // Portrait / bust framing — crisp face & shoulders
     camera.position.set(0, 1.39, 1.18);
