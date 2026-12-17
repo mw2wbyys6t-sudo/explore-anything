@@ -188,18 +188,7 @@ async function handleLogout() {
 
     <button
       type="button"
-      class="glass-btn-primary"
-      style="
-        position: fixed;
-        right: 22px;
-        bottom: 24px;
-        z-index: 70;
-        border-radius: 999px;
-        padding: 11px 18px;
-        font-size: 13.5px;
-        background: linear-gradient(135deg, #2563eb 0%, #ec4899 100%);
-        box-shadow: 0 12px 28px rgba(37, 99, 235, 0.34);
-      "
+      class="glass-btn-primary cm-voice-fab"
       @click="voiceOpen = true"
     >
       🎙️ 3D 语音伙伴
@@ -207,20 +196,7 @@ async function handleLogout() {
 
     <div
       v-if="toast"
-      style="
-        position: fixed;
-        bottom: 24px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 120;
-        background: rgba(15, 23, 42, 0.86);
-        backdrop-filter: blur(12px);
-        color: #ffffff;
-        padding: 9px 18px;
-        border-radius: 999px;
-        font-size: 13px;
-        font-weight: 600;
-      "
+      class="cm-toast-bar"
     >
       {{ toast }}
     </div>

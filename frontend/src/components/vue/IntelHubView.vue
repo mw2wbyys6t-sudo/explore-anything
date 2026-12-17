@@ -149,7 +149,7 @@ watch([activeCat, query], load);
     </div>
 
     <form v-if="showSubmit" class="glass-panel" style="padding: 18px; margin-bottom: 18px; display: grid; gap: 10px" @submit.prevent="submitIntel">
-      <div style="display: grid; grid-template-columns: 180px 1fr 1fr; gap: 10px">
+      <div class="cm-intel-filter-grid">
         <select v-model="newCat" class="glass-select">
           <option value="free_api">免费 AI API 渠道</option>
           <option value="ai_contest">AI 比赛与黑客松</option>

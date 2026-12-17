@@ -173,7 +173,7 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <div style="display: grid; grid-template-columns: 230px 1fr; gap: 16px; align-items: stretch">
+      <div class="cm-voice-modal-grid">
         <!-- Left: Live Three.js 3D Companion -->
         <div
           class="glass-panel"

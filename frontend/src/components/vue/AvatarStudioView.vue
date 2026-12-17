@@ -190,7 +190,7 @@ async function handleSave() {
       {{ statusMsg }}
     </div>
 
-    <div class="glass-grid-2" style="grid-template-columns: 380px 1fr">
+    <div class="cm-avatar-studio-grid">
       <!-- Left: Real 3D VRM Showcase Stage -->
       <div class="glass-panel" style="padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px">
         <Avatar3D

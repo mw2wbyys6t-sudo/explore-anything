@@ -64,7 +64,7 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
       </button>
     </nav>
 
-    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0">
+    <div class="glass-header-actions" style="display: flex; align-items: center; gap: 8px; flex-shrink: 1">
       <select
         class="glass-pill"
         :value="city"
@@ -119,4 +119,18 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
       </button>
     </div>
   </header>
+
+  <nav class="cm-mobile-tabbar" aria-label="移动端底部导航">
+    <button
+      v-for="item in NAV_ITEMS"
+      :key="'m-' + item.id"
+      type="button"
+      class="cm-mobile-tab-btn"
+      :class="{ active: route === item.id }"
+      @click="emit('navigate', item.id)"
+    >
+      <span style="font-size: 13px; line-height: 1">{{ item.label.split('·')[0].trim() }}</span>
+      <span style="font-size: 10px; opacity: 0.78">{{ item.label.split('·')[1]?.trim() }}</span>
+    </button>
+  </nav>
 </template>
