@@ -6,6 +6,7 @@ import {
   refreshLiveIntel,
   type IntelCategory,
 } from '../intelHub.js';
+import { synthesizeNeuralSpeech } from '../voiceTts.js';
 import {
   toolGetWeather,
   toolNearbyPlaces,
@@ -1164,6 +1165,40 @@ export function createV1Router(): Router {
       highlight: String(b.highlight || '开发者投稿'),
     });
     res.status(201).json({ item });
+  });
+
+  // ================== Neural Voice TTS ==================
+  router.get('/voice/tts', async (req, res) => {
+    const text = String(req.query.text || '').trim();
+    const timbre = String(req.query.timbre || 'shaonv');
+    if (!text) {
+      res.status(400).json({ error: '缺少播报文本' });
+      return;
+    }
+    try {
+      const mp3 = await synthesizeNeuralSpeech(text, timbre);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(mp3);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : '语音合成失败' });
+    }
+  });
+
+  router.post('/voice/tts', async (req, res) => {
+    const text = String(req.body?.text || '').trim();
+    const timbre = String(req.body?.timbre || 'shaonv');
+    if (!text) {
+      res.status(400).json({ error: '缺少播报文本' });
+      return;
+    }
+    try {
+      const mp3 = await synthesizeNeuralSpeech(text, timbre);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.send(mp3);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : '语音合成失败' });
+    }
   });
 
   return router;

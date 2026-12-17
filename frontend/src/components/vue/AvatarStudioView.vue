@@ -4,9 +4,14 @@ import { v1Api } from '../../api/v1';
 import type { AvatarConfig } from '../../types';
 import {
   VOICE_TIMBRES,
+  clearCustomTimbreAudio,
+  getCustomTimbreAudio,
   getSavedTimbre,
+  playTimbreSample,
   saveTimbre,
+  setCustomTimbreAudio,
   speakText,
+  stopSpeaking,
   type VoiceTimbreId,
 } from '../../utils/voiceEngine';
 import {
@@ -35,6 +40,8 @@ const statusMsg = ref('');
 const avatar3dRef = ref<InstanceType<typeof Avatar3D> | null>(null);
 const selectedTimbre = ref<VoiceTimbreId>(getSavedTimbre());
 const isSpeaking = ref(false);
+const customAudioName = ref(getCustomTimbreAudio(selectedTimbre.value)?.name || '');
+const customTestText = ref('');
 const customVersion = ref(0);
 const customFileName = ref(getCustomVrmFile()?.name || '');
 
@@ -80,6 +87,7 @@ function selectPresetModel(id: BuiltinVrmId) {
   if (preset) {
     selectedTimbre.value = preset.recommendedTimbre;
     saveTimbre(preset.recommendedTimbre);
+    customAudioName.value = getCustomTimbreAudio(preset.recommendedTimbre)?.name || '';
   }
 }
 
@@ -102,13 +110,44 @@ async function handleVrmUpload(e: Event) {
 function previewTimbre(id: VoiceTimbreId) {
   selectedTimbre.value = id;
   saveTimbre(id);
-  const preset = VOICE_TIMBRES.find((t) => t.id === id);
-  if (preset) {
-    speakText(preset.sampleText, id, {
-      onStart: () => (isSpeaking.value = true),
-      onEnd: () => (isSpeaking.value = false),
-    });
-  }
+  customAudioName.value = getCustomTimbreAudio(id)?.name || '';
+  void playTimbreSample(id, {
+    onStart: () => (isSpeaking.value = true),
+    onEnd: () => (isSpeaking.value = false),
+    onError: (err) => {
+      statusMsg.value = err;
+      isSpeaking.value = false;
+    },
+  });
+}
+
+async function handleAudioReplace(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  const name = await setCustomTimbreAudio(selectedTimbre.value, file);
+  customAudioName.value = name;
+  statusMsg.value = `已将当前音色替换为你的音频文件：${name}`;
+  input.value = '';
+  void playTimbreSample(selectedTimbre.value, {
+    onStart: () => (isSpeaking.value = true),
+    onEnd: () => (isSpeaking.value = false),
+  });
+}
+
+function restoreOfficialVoice() {
+  clearCustomTimbreAudio(selectedTimbre.value);
+  customAudioName.value = '';
+  statusMsg.value = '已恢复为高拟真 Neural 神经语音音色';
+}
+
+function speakCustomLine() {
+  const line = customTestText.value.trim();
+  if (!line) return;
+  void speakText(line, selectedTimbre.value, {
+    onStart: () => (isSpeaking.value = true),
+    onEnd: () => (isSpeaking.value = false),
+  });
 }
 
 async function handleSave() {
@@ -275,10 +314,40 @@ async function handleSave() {
           </div>
         </div>
 
-        <div style="border-top: 1px solid rgba(15, 23, 42, 0.08); padding-top: 14px">
-          <div style="font-size: 13px; font-weight: 700; margin-bottom: 8px">
-            专属声线试听（含清甜少女音 · 同步触发 3D 角色真实口型与动作）
+        <div style="border-top: 1px solid rgba(15, 23, 42, 0.08); padding-top: 14px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
+            <div style="font-size: 13px; font-weight: 700">
+              专属声线试听与替换（Neural 神经拟真语音 · 同步 3D 真实口型）
+            </div>
+            <div style="display: flex; gap: 6px; align-items: center">
+              <label class="glass-btn-secondary" style="padding: 4px 10px; font-size: 12px; cursor: pointer">
+                上传替换音频 (.mp3/.wav)
+                <input type="file" accept="audio/*" style="display: none" @change="handleAudioReplace" />
+              </label>
+              <button
+                v-if="customAudioName"
+                type="button"
+                class="glass-btn-secondary"
+                style="padding: 4px 10px; font-size: 12px"
+                @click="restoreOfficialVoice"
+              >
+                恢复拟真音色
+              </button>
+              <button
+                v-if="isSpeaking"
+                type="button"
+                class="glass-btn-secondary"
+                style="padding: 4px 10px; font-size: 12px"
+                @click="
+                  stopSpeaking();
+                  isSpeaking = false;
+                "
+              >
+                停止
+              </button>
+            </div>
           </div>
+
           <div style="display: flex; gap: 8px; flex-wrap: wrap">
             <button
               v-for="t in VOICE_TIMBRES"
@@ -291,6 +360,23 @@ async function handleSave() {
               🔊 {{ t.label }}
             </button>
           </div>
+
+          <div style="font-size: 12px; color: var(--ink-muted)">
+            {{
+              customAudioName
+                ? `当前试听已替换为本地音频：${customAudioName}`
+                : `当前音色引擎：${VOICE_TIMBRES.find((t) => t.id === selectedTimbre)?.desc}`
+            }}
+          </div>
+
+          <form style="display: flex; gap: 8px" @submit.prevent="speakCustomLine">
+            <input
+              v-model="customTestText"
+              class="glass-input"
+              placeholder="输入任意台词，让 3D 角色用当前神经音色为你念出来..."
+            />
+            <button type="submit" class="glass-btn-secondary">试听台词</button>
+          </form>
         </div>
       </div>
     </div>

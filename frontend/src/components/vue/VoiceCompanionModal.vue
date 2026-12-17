@@ -5,6 +5,7 @@ import type { AvatarConfig } from '../../types';
 import {
   VOICE_TIMBRES,
   getSavedTimbre,
+  playTimbreSample,
   saveTimbre,
   speakText,
   startVoiceRecognition,
@@ -42,13 +43,10 @@ let stopRecFn: (() => void) | null = null;
 function selectTimbre(id: VoiceTimbreId) {
   selectedTimbre.value = id;
   saveTimbre(id);
-  const preset = VOICE_TIMBRES.find((t) => t.id === id);
-  if (preset) {
-    speakText(preset.sampleText, id, {
-      onStart: () => (speaking.value = true),
-      onEnd: () => (speaking.value = false),
-    });
-  }
+  void playTimbreSample(id, {
+    onStart: () => (speaking.value = true),
+    onEnd: () => (speaking.value = false),
+  });
 }
 
 function toggleMic() {

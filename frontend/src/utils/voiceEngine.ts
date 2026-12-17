@@ -4,6 +4,7 @@ export interface VoiceTimbrePreset {
   id: VoiceTimbreId;
   label: string;
   desc: string;
+  neuralVoice: string;
   pitch: number;
   rate: number;
   preferGender: 'female' | 'male';
@@ -14,35 +15,39 @@ export const VOICE_TIMBRES: VoiceTimbrePreset[] = [
   {
     id: 'shaonv',
     label: '清甜少女音',
-    desc: '灵动清澈 · 元气陪伴',
-    pitch: 1.32,
-    rate: 1.08,
+    desc: 'XiaoyiNeural · 二次元活泼少女音',
+    neuralVoice: 'zh-CN-XiaoyiNeural',
+    pitch: 1.28,
+    rate: 1.06,
     preferGender: 'female',
     sampleText: '你好呀！我是你的栖境语音小搭子，今天想去哪座城市探索有趣的地方呢？',
   },
   {
     id: 'yuanqi',
     label: '元气甜妹音',
-    desc: '活泼俏皮 · 治愈系',
-    pitch: 1.46,
-    rate: 1.13,
+    desc: 'HsiaoChenNeural · 甜美软萌元气音',
+    neuralVoice: 'zh-TW-HsiaoChenNeural',
+    pitch: 1.38,
+    rate: 1.1,
     preferGender: 'female',
     sampleText: '哇！发现一家超棒的宝藏咖啡馆，快带上相机跟我一起出发吧！',
   },
   {
     id: 'yujie',
     label: '温柔御姐音',
-    desc: '知性舒缓 · 优雅从容',
-    pitch: 0.94,
-    rate: 0.96,
+    desc: 'XiaoxiaoNeural · 知性温柔御姐音',
+    neuralVoice: 'zh-CN-XiaoxiaoNeural',
+    pitch: 0.96,
+    rate: 0.97,
     preferGender: 'female',
     sampleText: '放慢脚步，我会为你规划好最舒适的路线与预算，安心享受这段旅程。',
   },
   {
     id: 'shaonian',
     label: '清朗少年音',
-    desc: '阳光明快 · 活力出行',
-    pitch: 1.06,
+    desc: 'YunxiNeural · 阳光清朗少年音',
+    neuralVoice: 'zh-CN-YunxiNeural',
+    pitch: 1.05,
     rate: 1.04,
     preferGender: 'male',
     sampleText: '准备好了吗？路线和天气都查好了，周末一起去西湖边骑行拍照吧！',
@@ -50,15 +55,24 @@ export const VOICE_TIMBRES: VoiceTimbrePreset[] = [
   {
     id: 'zhiyu',
     label: '沉稳播音腔',
-    desc: '低沉磁性 · 深度导览',
-    pitch: 0.86,
-    rate: 0.92,
+    desc: 'YunyangNeural · 沉稳磁性导览音',
+    neuralVoice: 'zh-CN-YunyangNeural',
+    pitch: 0.88,
+    rate: 0.95,
     preferGender: 'male',
     sampleText: '欢迎来到栖境城市同频，为您播报今日城市探索路线与全行业破界情报。',
   },
 ];
 
 const TIMBRE_STORAGE_KEY = 'citymate_voice_timbre';
+const CUSTOM_AUDIO_PREFIX = 'citymate_custom_audio_';
+
+// In-memory store for custom uploaded audio URLs + names (supports large files in-session + localStorage for <2.5MB)
+const customAudioMap = new Map<VoiceTimbreId, { url: string; name: string }>();
+
+let currentAudio: HTMLAudioElement | null = null;
+let currentBlobUrl: string | null = null;
+let speakSeq = 0;
 
 export function getSavedTimbre(): VoiceTimbreId {
   const saved = localStorage.getItem(TIMBRE_STORAGE_KEY) as VoiceTimbreId | null;
@@ -70,19 +84,46 @@ export function saveTimbre(id: VoiceTimbreId): void {
   localStorage.setItem(TIMBRE_STORAGE_KEY, id);
 }
 
-function pickBestChineseVoice(preferGender: 'female' | 'male'): SpeechSynthesisVoice | null {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices();
-  const zhVoices = voices.filter((v) => /zh|cmn|chinese/i.test(v.lang) || /chinese|中文|普通话|xiaoxiao|xiaoyi|yunxi|tingting/i.test(v.name));
-  if (zhVoices.length === 0) return null;
+export async function setCustomTimbreAudio(id: VoiceTimbreId, file: File): Promise<string> {
+  const objUrl = URL.createObjectURL(file);
+  customAudioMap.set(id, { url: objUrl, name: file.name });
 
-  const femaleKeywords = /xiaoyi|xiaoxiao|tingting|mei-jia|sinji|yaoyao|huihui|female|女/i;
-  const maleKeywords = /yunxi|yunjian|yunyang|kangkang|male|男/i;
+  // Persist smaller files in localStorage so replacement survives refresh
+  if (file.size <= 2 * 1024 * 1024) {
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('读取音频失败'));
+        reader.readAsDataURL(file);
+      });
+      localStorage.setItem(`${CUSTOM_AUDIO_PREFIX}${id}`, JSON.stringify({ url: dataUrl, name: file.name }));
+    } catch {
+      // Ignore quota exceeded
+    }
+  }
+  return file.name;
+}
 
-  const preferred = zhVoices.find((v) =>
-    preferGender === 'female' ? femaleKeywords.test(v.name) : maleKeywords.test(v.name)
-  );
-  return preferred || zhVoices[0];
+export function getCustomTimbreAudio(id: VoiceTimbreId): { url: string; name: string } | null {
+  const mem = customAudioMap.get(id);
+  if (mem) return mem;
+  try {
+    const raw = localStorage.getItem(`${CUSTOM_AUDIO_PREFIX}${id}`);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { url: string; name: string };
+      customAudioMap.set(id, parsed);
+      return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function clearCustomTimbreAudio(id: VoiceTimbreId): void {
+  customAudioMap.delete(id);
+  localStorage.removeItem(`${CUSTOM_AUDIO_PREFIX}${id}`);
 }
 
 export function cleanTextForSpeech(text: string): string {
@@ -91,46 +132,146 @@ export function cleanTextForSpeech(text: string): string {
     .replace(/[*#`>•📍★→]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 360);
+    .slice(0, 420);
 }
 
 export function stopSpeaking(): void {
+  speakSeq++;
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.currentTime = 0;
+    currentAudio = null;
+  }
+  if (currentBlobUrl) {
+    URL.revokeObjectURL(currentBlobUrl);
+    currentBlobUrl = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
 }
 
-export function speakText(
+function playAudioUrl(
+  url: string,
+  revokeOnEnd: boolean,
+  seq: number,
+  callbacks?: { onStart?: () => void; onEnd?: () => void; onError?: (err: string) => void }
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (seq !== speakSeq) {
+      if (revokeOnEnd) URL.revokeObjectURL(url);
+      resolve(false);
+      return;
+    }
+
+    const audio = new Audio(url);
+    currentAudio = audio;
+    if (revokeOnEnd) currentBlobUrl = url;
+
+    audio.onplay = () => {
+      if (seq === speakSeq) callbacks?.onStart?.();
+    };
+    audio.onended = () => {
+      if (revokeOnEnd) {
+        URL.revokeObjectURL(url);
+        if (currentBlobUrl === url) currentBlobUrl = null;
+      }
+      if (currentAudio === audio) currentAudio = null;
+      if (seq === speakSeq) callbacks?.onEnd?.();
+      resolve(true);
+    };
+    audio.onerror = () => {
+      if (revokeOnEnd) {
+        URL.revokeObjectURL(url);
+        if (currentBlobUrl === url) currentBlobUrl = null;
+      }
+      if (currentAudio === audio) currentAudio = null;
+      resolve(false);
+    };
+
+    audio
+      .play()
+      .then(() => {
+        if (seq === speakSeq) callbacks?.onStart?.();
+      })
+      .catch((err) => {
+        if (revokeOnEnd) {
+          URL.revokeObjectURL(url);
+          if (currentBlobUrl === url) currentBlobUrl = null;
+        }
+        callbacks?.onError?.(err instanceof Error ? err.message : '音频播放受限，请先点击页面交互');
+        callbacks?.onEnd?.();
+        resolve(false);
+      });
+  });
+}
+
+function fallbackBrowserSpeech(
   text: string,
-  timbreId: VoiceTimbreId = getSavedTimbre(),
+  timbreId: VoiceTimbreId,
   callbacks?: { onStart?: () => void; onEnd?: () => void; onError?: (err: string) => void }
 ): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    callbacks?.onError?.('当前浏览器不支持语音合成');
+    callbacks?.onError?.('语音合成不可用');
+    callbacks?.onEnd?.();
     return false;
   }
-
-  const clean = cleanTextForSpeech(text);
-  if (!clean) return false;
-
   const preset = VOICE_TIMBRES.find((t) => t.id === timbreId) ?? VOICE_TIMBRES[0];
-  window.speechSynthesis.cancel();
-
-  const utter = new SpeechSynthesisUtterance(clean);
+  const utter = new SpeechSynthesisUtterance(text);
   utter.lang = 'zh-CN';
   utter.pitch = preset.pitch;
   utter.rate = preset.rate;
-  utter.volume = 1;
-
-  const voice = pickBestChineseVoice(preset.preferGender);
-  if (voice) utter.voice = voice;
-
   utter.onstart = () => callbacks?.onStart?.();
   utter.onend = () => callbacks?.onEnd?.();
   utter.onerror = () => callbacks?.onEnd?.();
-
   window.speechSynthesis.speak(utter);
   return true;
+}
+
+export async function playTimbreSample(
+  timbreId: VoiceTimbreId,
+  callbacks?: { onStart?: () => void; onEnd?: () => void; onError?: (err: string) => void }
+): Promise<boolean> {
+  const custom = getCustomTimbreAudio(timbreId);
+  if (custom) {
+    stopSpeaking();
+    const seq = ++speakSeq;
+    return playAudioUrl(custom.url, false, seq, callbacks);
+  }
+  const preset = VOICE_TIMBRES.find((t) => t.id === timbreId) ?? VOICE_TIMBRES[0];
+  return speakText(preset.sampleText, timbreId, callbacks);
+}
+
+export async function speakText(
+  text: string,
+  timbreId: VoiceTimbreId = getSavedTimbre(),
+  callbacks?: { onStart?: () => void; onEnd?: () => void; onError?: (err: string) => void }
+): Promise<boolean> {
+  const clean = cleanTextForSpeech(text);
+  if (!clean) return false;
+
+  stopSpeaking();
+  const seq = ++speakSeq;
+
+  try {
+    const res = await fetch('/api/v1/voice/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: clean, timbre: timbreId }),
+    });
+    if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+    if (seq !== speakSeq) return false;
+
+    const blob = await res.blob();
+    if (blob.size < 100) throw new Error('Empty audio stream');
+    const url = URL.createObjectURL(blob);
+    const played = await playAudioUrl(url, true, seq, callbacks);
+    if (played) return true;
+  } catch {
+    if (seq !== speakSeq) return false;
+  }
+
+  return fallbackBrowserSpeech(clean, timbreId, callbacks);
 }
 
 export function isSpeechRecognitionSupported(): boolean {
