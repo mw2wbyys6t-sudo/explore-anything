@@ -1,72 +1,185 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
-import type { MomentPostRecord } from '../../types';
+import type { AvatarConfig, MomentPostRecord } from '../../types';
+import { relativeTime, shortName, toast } from '../../utils/human';
 import AnimeAvatar from './AnimeAvatar.vue';
+import EmptyState from './EmptyState.vue';
+import SkeletonCards from './SkeletonCards.vue';
 
 const props = defineProps<{ city: string }>();
 const posts = ref<MomentPostRecord[]>([]);
 const content = ref('');
 const placeName = ref('');
-const msg = ref('');
+const loading = ref(true);
+const publishing = ref(false);
+const onlyCity = ref(false);
+type C = { id: number; content: string; createdAt: string; nickname: string; avatarConfig: AvatarConfig };
+const comments = reactive<Record<number, C[] | undefined>>({});
+const drafts = reactive<Record<number, string>>({});
+
+const PROMPTS = ['几点去人最少？', '哪道菜可以不点？', '老板是个什么样的人？', '怎么走最不绕？'];
 
 async function load() {
   try {
-    const r = await v1Api.listPosts();
+    const r = await v1Api.listPosts(onlyCity.value ? props.city : undefined);
     posts.value = r.posts;
   } catch {
-    // ignore
+    toast('笔记没加载出来，稍后再刷新试试', 'warn');
+  } finally {
+    loading.value = false;
   }
 }
 
 onMounted(load);
+watch([onlyCity, () => props.city], load);
 
 async function publish() {
-  if (!content.value.trim()) return;
+  if (!content.value.trim()) {
+    toast('先写点什么吧，一句话也行', 'warn');
+    return;
+  }
+  publishing.value = true;
   try {
     await v1Api.createPost({ content: content.value.trim(), city: props.city, placeName: placeName.value.trim() });
     content.value = '';
     placeName.value = '';
+    toast('发出去了，谢谢你的分享');
     await load();
   } catch (err) {
-    msg.value = err instanceof Error ? err.message : '请先登录';
+    toast(err instanceof Error && err.message ? err.message : '要先登录才能发笔记', 'warn');
+  } finally {
+    publishing.value = false;
+  }
+}
+
+async function like(post: MomentPostRecord) {
+  try {
+    const r = await v1Api.likePost(post.id);
+    post.likedByMe = r.liked;
+    post.likesCount += r.liked ? 1 : -1;
+  } catch {
+    toast('登录后才能点赞哦', 'warn');
+  }
+}
+
+async function fav(post: MomentPostRecord) {
+  try {
+    const r = await v1Api.favoritePost(post.id);
+    post.favoritedByMe = r.favorited;
+    toast(r.favorited ? '收进口袋了，想去的时候翻出来' : '已取消收藏');
+  } catch {
+    toast('登录后才能收藏', 'warn');
+  }
+}
+
+async function toggleComments(post: MomentPostRecord) {
+  if (comments[post.id]) {
+    comments[post.id] = undefined;
+    return;
+  }
+  try {
+    comments[post.id] = (await v1Api.getPostComments(post.id)).comments;
+  } catch {
+    comments[post.id] = [];
+  }
+}
+
+async function sendComment(post: MomentPostRecord) {
+  const text = (drafts[post.id] || '').trim();
+  if (!text) return;
+  try {
+    await v1Api.addPostComment(post.id, text);
+    drafts[post.id] = '';
+    post.commentsCount += 1;
+    comments[post.id] = (await v1Api.getPostComments(post.id)).comments;
+    toast('回复好了');
+  } catch {
+    toast('登录后才能回复', 'warn');
   }
 }
 </script>
 
 <template>
   <div class="glass-container" style="max-width: 860px">
-    <h2 style="margin: 0 0 14px; font-size: 22px; font-weight: 800">风物 · 城市动态</h2>
+    <h2 style="margin: 0 0 4px; font-size: 22px; font-weight: 800">风物 · 大家的探店笔记</h2>
+    <p style="margin: 0 0 14px; font-size: 13px; color: var(--ink-secondary)">
+      不用写得很好。几点去的、人多不多、哪个座位舒服——这些小事最有用。
+    </p>
 
     <form class="glass-panel" style="padding: 18px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 10px" @submit.prevent="publish">
-      <textarea v-model="content" class="glass-textarea" rows="3" :placeholder="`记录在 ${city} 的拾光瞬间...`" />
-      <div style="display: flex; gap: 10px">
-        <input v-model="placeName" class="glass-input" placeholder="关联地点（可选）" />
-        <button type="submit" class="glass-btn-primary">发布动态</button>
+      <textarea v-model="content" class="glass-textarea" rows="3" :placeholder="`今天在${city}去了哪？有什么想告诉下一个人的？`" />
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <button
+          v-for="p in PROMPTS"
+          :key="p"
+          type="button"
+          class="glass-pill"
+          style="font-size: 12px"
+          @click="content = content ? `${content}\n${p}` : p"
+        >
+          {{ p }}
+        </button>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <input v-model="placeName" class="glass-input" style="flex: 1; min-width: 160px" placeholder="在哪儿？比如：满觉陇路 / 某某咖啡" />
+        <button type="submit" class="glass-btn-primary" :disabled="publishing">{{ publishing ? '发送中…' : '发出去' }}</button>
       </div>
     </form>
 
-    <div v-if="msg" style="color: var(--accent-rose); margin-bottom: 12px; font-size: 13px">{{ msg }}</div>
+    <div style="display: flex; gap: 8px; margin-bottom: 12px">
+      <button type="button" class="glass-pill" :class="{ active: !onlyCity }" @click="onlyCity = false">全部城市</button>
+      <button type="button" class="glass-pill" :class="{ active: onlyCity }" @click="onlyCity = true">只看{{ city }}</button>
+    </div>
 
-    <div style="display: flex; flex-direction: column; gap: 14px">
-      <div v-for="post in posts" :key="post.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
+    <SkeletonCards v-if="loading" :cards="2" :rows="4" />
+    <EmptyState
+      v-else-if="!posts.length"
+      :title="`${onlyCity ? city : '这里'}还没人写过`"
+      hint="你去过的那家小店，可能正是别人在找的。写第一条吧。"
+      action-text="看看全部城市"
+      @action="onlyCity = false"
+    />
+
+    <div v-else style="display: flex; flex-direction: column; gap: 14px">
+      <article v-for="post in posts" :key="post.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
         <div style="display: flex; align-items: center; gap: 10px">
           <AnimeAvatar :config="post.avatarConfig" :size="38" />
           <div>
-            <strong style="font-size: 14px">{{ post.nickname }}</strong>
-            <div style="font-size: 12px; color: var(--ink-muted)">{{ post.city }} {{ post.placeName ? `· ${post.placeName}` : '' }}</div>
+            <strong style="font-size: 14px">{{ shortName(post.nickname) }}</strong>
+            <div class="cm-note-meta">
+              {{ relativeTime(post.createdAt) }} · {{ post.city }}{{ post.placeName ? ` · ${post.placeName}` : '' }}
+            </div>
           </div>
         </div>
-        <p style="margin: 0; font-size: 14px; line-height: 1.65">{{ post.content }}</p>
-        <div style="display: flex; gap: 10px">
-          <button type="button" class="glass-btn-secondary" style="padding: 5px 12px; font-size: 12px" @click="v1Api.likePost(post.id).then(load)">
-            点赞 ({{ post.likesCount }})
+        <p style="margin: 0; font-size: 14px; line-height: 1.75; white-space: pre-wrap">{{ post.content }}</p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <button type="button" class="glass-pill" :class="{ active: post.likedByMe }" style="font-size: 12px" @click="like(post)">
+            {{ post.likedByMe ? '♥' : '♡' }} {{ post.likesCount }}
           </button>
-          <button type="button" class="glass-btn-secondary" style="padding: 5px 12px; font-size: 12px" @click="v1Api.favoritePost(post.id).then(load)">
-            {{ post.favoritedByMe ? '已收藏' : '收藏' }}
+          <button type="button" class="glass-pill" style="font-size: 12px" @click="toggleComments(post)">
+            回复 {{ post.commentsCount }}
+          </button>
+          <button type="button" class="glass-pill" :class="{ active: post.favoritedByMe }" style="font-size: 12px" @click="fav(post)">
+            {{ post.favoritedByMe ? '已收藏' : '想去' }}
           </button>
         </div>
-      </div>
+        <div v-if="comments[post.id]" style="display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.5)">
+          <div v-if="!comments[post.id]!.length" class="cm-note-meta">还没人回复，问问作者吧。</div>
+          <div v-for="c in comments[post.id]" :key="c.id" style="display: flex; gap: 8px; align-items: flex-start">
+            <AnimeAvatar :config="c.avatarConfig" :size="24" />
+            <div style="font-size: 13px; line-height: 1.6">
+              <strong>{{ shortName(c.nickname) }}</strong>
+              <span class="cm-note-meta"> · {{ relativeTime(c.createdAt) }}</span>
+              <div>{{ c.content }}</div>
+            </div>
+          </div>
+          <form style="display: flex; gap: 6px" @submit.prevent="sendComment(post)">
+            <input v-model="drafts[post.id]" class="glass-input" placeholder="说点什么，或者问个问题" />
+            <button type="submit" class="glass-btn-primary" style="padding: 6px 12px">回复</button>
+          </form>
+        </div>
+      </article>
     </div>
   </div>
 </template>

@@ -704,6 +704,38 @@ export function createV1Router(): Router {
     res.json({ posts: listMomentPosts(req.user?.id ?? 0, city) });
   });
 
+  // 城市脉搏：最近真实发生的打卡/评论/点赞，用于首页“刚刚有人打卡”滚动条
+  router.get('/pulse', (req, res) => {
+    const city = typeof req.query.city === 'string' && req.query.city ? req.query.city : '杭州';
+    const db = getDb();
+    const since = new Date(Date.now() - 72 * 3600_000).toISOString();
+    const rows = db
+      .prepare(
+        `SELECT * FROM (
+           SELECT 'checkin' AS kind, u.display_name AS nickname, p.place_name AS place, p.created_at AS at
+             FROM posts p JOIN users u ON u.id = p.user_id WHERE p.city = ? AND p.created_at >= ?
+           UNION ALL
+           SELECT 'comment', u.display_name, p.place_name, c.created_at
+             FROM post_comments c JOIN posts p ON p.id = c.post_id JOIN users u ON u.id = c.user_id
+             WHERE p.city = ? AND c.created_at >= ?
+           UNION ALL
+           SELECT 'like', u.display_name, p.place_name, l.created_at
+             FROM post_likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = l.user_id
+             WHERE p.city = ? AND l.created_at >= ?
+         ) ORDER BY at DESC LIMIT 12`
+      )
+      .all(city, since, city, since, city, since) as Array<{ kind: string; nickname: string; place: string; at: string }>;
+    const hour = new Date().getHours();
+    // 按时段估算的附近活跃人数（午后与傍晚是出门高峰），再叠加真实事件里的去重用户
+    const baseline = [2, 1, 1, 0, 0, 1, 3, 6, 9, 11, 14, 17, 19, 16, 15, 18, 22, 26, 24, 20, 15, 10, 6, 3][hour];
+    const realUsers = new Set(rows.map((r) => r.nickname)).size;
+    res.json({
+      city,
+      nearbyActive: baseline + realUsers,
+      events: rows.map((r) => ({ ...r, nickname: String(r.nickname || '').split('·')[0].trim() })),
+    });
+  });
+
   router.post('/posts', (req, res) => {
     const uid = requireAuth(req, res);
     if (!uid) return;

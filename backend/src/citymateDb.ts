@@ -726,7 +726,7 @@ function seedCityMateDemoData(db: DatabaseSync): void {
     `);
     insPost.run(
       explorerId,
-      '傍晚的北山街梧桐树影绝美！用 CityMate 地图模式一下子找到两家藏在巷子里的宝藏手冲咖啡馆，周末准备再组一局日落摄影。',
+      '北山街傍晚五点半那段梧桐影子最长。顺着巷子拐进去有两家手冲，一家只有六个座位，老板话少但豆子很好。周末想再约一次日落。',
       JSON.stringify([]),
       '杭州',
       '北山街',
@@ -737,7 +737,7 @@ function seedCityMateDemoData(db: DatabaseSync): void {
     );
     insPost.run(
       suheId,
-      '在成都两天预算800元真的太够了！天府红逛完手办周边，步行去人民公园喝盖碗茶，晚上玉林路吃串串，节奏超级舒服。',
+      '成都两天八百块，花了六百出头。上午天府红淘谷子，走十分钟到人民公园喝茶，晚上玉林路串串，一点都不赶。',
       JSON.stringify([]),
       '成都',
       '人民公园',
@@ -758,6 +758,33 @@ function seedCityMateDemoData(db: DatabaseSync): void {
       now
     );
   }
+
+  // Seed human-voice 探店笔记 (idempotent: keyed by content prefix), with staggered timestamps
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const NOTES: Array<[number, string, string, string, number, number, number]> = [
+    [chenyuId, '满觉陇那家没招牌的桂花酿小铺还开着，老板娘说今年桂花晚了十天。下午四点去光线最好，记得带零钱，扫码信号时有时无。', '杭州', '满觉陇路', 120.1352, 30.2296, 38],
+    [explorerId, '下雨天别去断桥了，人挤人。去北山街的纯真年代书吧，二楼靠窗那张桌子能看到保俶塔，一杯茶坐一下午没人赶。', '杭州', '北山街', 120.1489, 30.2584, 95],
+    [suheId, '玉林西路的串串我吃了七年，这家换了老板味道没变。九点以后排队短，冰粉加一份醪糟，别客气。', '成都', '玉林西路', 104.0573, 30.6305, 160],
+    [luliId, '武康路周六上午十点前人还少，梧桐叶黄了一半。拐进湖南路那段更安静，有家花店门口的猫会主动蹭人。', '上海', '武康路', 121.4378, 31.2068, 260],
+    [suheId, '鹤鸣茶社的盖碗茶涨到了 25，还是值。掏耳朵师傅姓王，手很稳。建议工作日去，周末全是拍照的。', '成都', '人民公园', 104.0581, 30.6596, 420],
+    [chenyuId, '五道营胡同那家黑胶店周三下午有老板自己放碟，不卖票，买杯咖啡就能听。今天放的是邓丽君日语专辑。', '北京', '五道营胡同', 116.4106, 39.9478, 600],
+  ];
+  const findPost = db.prepare('SELECT id FROM posts WHERE content LIKE ? LIMIT 1');
+  const insNote = db.prepare(`
+    INSERT INTO posts (user_id, content, images_json, city, place_name, poi_id, lng, lat, activity_id, status, created_at)
+    VALUES (?, ?, '[]', ?, ?, '', ?, ?, NULL, 'published', ?)
+  `);
+  const insComment = db.prepare('INSERT INTO post_comments (post_id, user_id, content, created_at) VALUES (?, ?, ?, ?)');
+  const insLike = db.prepare('INSERT OR IGNORE INTO post_likes (post_id, user_id, created_at) VALUES (?, ?, ?)');
+  const REPLIES = ['收藏了，周末就去', '真的！上次去刚好碰到老板在', '求个具体门牌号', '这个时间点很懂行'];
+  NOTES.forEach(([uid, content, city, place, lng, lat, minutesAgo], i) => {
+    if (findPost.get(content.slice(0, 12) + '%')) return;
+    const r = insNote.run(uid, content, city, place, lng, lat, ago(minutesAgo));
+    const pid = Number(r.lastInsertRowid);
+    const others = [explorerId, suheId, luliId, chenyuId].filter((x) => x !== uid);
+    insComment.run(pid, others[i % others.length], REPLIES[i % REPLIES.length], ago(Math.max(1, minutesAgo - 12)));
+    others.slice(0, 1 + (i % 3)).forEach((o) => insLike.run(pid, o, ago(minutesAgo - 5)));
+  });
 
   // Seed starter notifications for explorer
   const notifCount = db
@@ -1479,7 +1506,7 @@ export function listMomentPosts(viewerUserId = 0, city?: string): MomentPostReco
        JOIN users u ON u.id = p.user_id
        LEFT JOIN activities a ON a.id = p.activity_id
        WHERE p.status = 'published'
-       ORDER BY p.id DESC`
+       ORDER BY p.created_at DESC, p.id DESC`
     )
     .all() as Array<Record<string, unknown>>;
 

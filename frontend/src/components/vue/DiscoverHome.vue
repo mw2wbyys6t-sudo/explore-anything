@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { ActivityRecord, MomentPostRecord, PartnerRecommendation } from '../../types';
+import { greeting, relativeTime, shortName } from '../../utils/human';
 import AnimeAvatar from './AnimeAvatar.vue';
 import type { CityMateRoute } from './CityMateHeader.vue';
+import EmptyState from './EmptyState.vue';
+import SkeletonCards from './SkeletonCards.vue';
 
 const props = defineProps<{ city: string }>();
 const emit = defineEmits<{
@@ -13,41 +16,74 @@ const emit = defineEmits<{
   (e: 'openActivity', id: number): void;
 }>();
 
-const aiQuery = ref(`我准备周末去${props.city}玩两天，预算800元，喜欢美食、动漫和摄影，希望行程不要太赶。`);
+const aiQuery = ref('');
 const activities = ref<ActivityRecord[]>([]);
 const partners = ref<PartnerRecommendation[]>([]);
 const posts = ref<MomentPostRecord[]>([]);
 const coupons = ref<Array<{ id: number; title: string; discount_text: string; store_name: string; city: string }>>([]);
+const loading = ref(true);
+const pulse = ref<{ nearbyActive: number; events: Array<{ kind: string; nickname: string; place: string; at: string }> } | null>(null);
+const tick = ref(0);
+let tickTimer: ReturnType<typeof setInterval> | undefined;
 
 const HOT_CITIES = [
-  { name: '杭州', tag: '湖山烟雨 · 独立咖啡', desc: '胶片机位、手冲空间与西湖日落高密度聚集' },
-  { name: '上海', tag: '西岸看展 · 梧桐漫步', desc: '当代艺术展、老洋房与周末青年沙龙' },
-  { name: '成都', tag: '玉林寻味 · 次元巡礼', desc: '松弛感慢生活、谷子店与地道街头风味' },
-  { name: '北京', tag: '胡同秋色 · 书店拾光', desc: '历史街区、独立书店与城市文化漫游' },
+  { name: '杭州', tag: '雨天也好逛', desc: '北山街的梧桐、满觉陇的桂花，和断桥以外那些没什么人的湖边长椅。' },
+  { name: '上海', tag: '周末看展', desc: '西岸一下午能看两个展，看完沿龙腾大道吹江风走回地铁站。' },
+  { name: '成都', tag: '慢慢吃', desc: '玉林的串串、人民公园的盖碗茶，没人催你，坐多久都行。' },
+  { name: '北京', tag: '胡同里拐个弯', desc: '五道营、方家胡同，傍晚的灰墙被晒成暖色，书店开到很晚。' },
 ];
 
+/** 主理人手记：按城市写的、带具体时间地点的小建议 */
+const KEEPER_NOTES: Record<string, { date: string; text: string }> = {
+  杭州: { date: '本周四 · 小雨转阴', text: '这周别赶西湖的人潮。周五下午三点后去杨公堤，雨停之后的雾刚好散一半，我上次在茅家埠码头那儿坐了一小时，只碰到两个钓鱼的大爷。' },
+  上海: { date: '本周四 · 多云', text: '西岸美术馆周二闭馆，别白跑。想看展又怕人多，周三上午最清静。看完往南走十分钟有家面包店，可颂下午两点出炉。' },
+  成都: { date: '本周四 · 阴', text: '成都这几天阴，适合吃火锅。玉林路那几家晚上八点后才热闹，想安静就六点前去。喝完茶别急着走，人民公园的相亲角很有意思。' },
+  北京: { date: '本周四 · 晴 · 有风', text: '风大，出门戴帽子。下午四点的光打在鼓楼的砖墙上特别好看，从南锣绕过去，避开主街，走雨儿胡同。' },
+};
+const keeperNote = computed(() => KEEPER_NOTES[props.city] ?? KEEPER_NOTES['杭州']);
+const hello = computed(() => greeting(props.city));
+const promptExample = computed(() => `这周末想在${props.city}待两天，预算八百左右，爱吃、爱拍照，别安排太满`);
+
+const tickerText = computed(() => {
+  const evs = pulse.value?.events ?? [];
+  if (!evs.length) return `${props.city}今天还很安静，要不你来写第一条？`;
+  const e = evs[tick.value % evs.length];
+  const verb = e.kind === 'checkin' ? '在' : e.kind === 'comment' ? '评论了' : '赞了';
+  const tail = e.kind === 'checkin' ? '打了卡' : '的笔记';
+  return `${e.nickname} ${relativeTime(e.at)}${verb}「${e.place || props.city}」${tail}`;
+});
+
 async function loadData() {
+  loading.value = true;
   try {
     const [actRes, patRes, postRes, merRes] = await Promise.all([
-      v1Api.listActivities({ city: props.city }),
-      v1Api.getMatchingRecommendations({ city: props.city }),
-      v1Api.listPosts(),
-      v1Api.getPublicMerchants(),
+      v1Api.listActivities({ city: props.city }).catch(() => ({ activities: [] as ActivityRecord[] })),
+      v1Api.getMatchingRecommendations({ city: props.city }).catch(() => ({ recommendations: [] as PartnerRecommendation[] })),
+      v1Api.listPosts().catch(() => ({ posts: [] as MomentPostRecord[] })),
+      v1Api.getPublicMerchants().catch(() => ({ coupons: [] as typeof coupons.value })),
     ]);
     activities.value = actRes.activities.slice(0, 6);
     partners.value = patRes.recommendations.slice(0, 3);
-    posts.value = postRes.posts.slice(0, 3);
-    coupons.value = merRes.coupons.slice(0, 3);
-  } catch {
-    // ignore
+    const all = postRes.posts;
+    posts.value = [...all.filter((p) => p.city === props.city), ...all.filter((p) => p.city !== props.city)].slice(0, 4);
+    coupons.value = (merRes.coupons ?? []).slice(0, 2);
+  } finally {
+    loading.value = false;
   }
+  pulse.value = await v1Api.getPulse(props.city).catch(() => null);
 }
 
-onMounted(loadData);
+onMounted(() => {
+  aiQuery.value = promptExample.value;
+  void loadData();
+  tickTimer = setInterval(() => tick.value++, 3800);
+});
+onUnmounted(() => clearInterval(tickTimer));
 watch(
   () => props.city,
-  (c) => {
-    aiQuery.value = `我准备周末去${c}玩两天，预算800元，喜欢美食、动漫和摄影，希望行程不要太赶。`;
+  () => {
+    aiQuery.value = promptExample.value;
+    tick.value = 0;
     void loadData();
   }
 );
@@ -56,17 +92,14 @@ watch(
 <template>
   <div class="glass-container">
     <!-- Hero -->
-    <section
-      class="glass-panel-strong"
-      style="padding: 32px; display: grid; grid-template-columns: 1.3fr 0.9fr; gap: 26px; align-items: center; margin-bottom: 24px"
-    >
+    <section class="glass-panel-strong cm-hero">
       <div>
-        <span class="glass-tag blue">琉璃空间 × 高德实时数据 × 3D 潮玩 IP</span>
-        <h1 style="font-size: 30px; line-height: 1.25; font-weight: 800; margin: 12px 0">
-          山海同频，在每一座城遇见有趣的人
+        <span class="glass-tag blue">{{ city }} · 栖境</span>
+        <h1 style="font-size: 28px; line-height: 1.35; font-weight: 800; margin: 12px 0">
+          城市很大，<br />总有几条路，适合和对的人慢慢走。
         </h1>
-        <p style="font-size: 14px; color: var(--ink-secondary); line-height: 1.7; margin-bottom: 18px">
-          以高德开放平台为地理底座，融合 3D 立体数字形象、同频搭子匹配与防幻觉 AI 旅行规划，将城市探索与真实社交融为一体。
+        <p style="font-size: 14px; color: var(--ink-secondary); line-height: 1.75; margin-bottom: 18px">
+          {{ hello }} 告诉我你想怎么过这几天，我照着高德上真实存在的店和路帮你排一排，顺便看看有没有人跟你想去同一个地方。
         </p>
 
         <form
@@ -75,165 +108,171 @@ watch(
         >
           <input
             v-model="aiQuery"
-            style="flex: 1; border: none; background: transparent; padding: 8px 10px; font-size: 13.5px; outline: none"
-            placeholder="告诉 AI 助手：目的地、天数、预算和兴趣..."
+            aria-label="描述你的出行想法"
+            style="flex: 1; min-width: 0; border: none; background: transparent; padding: 8px 10px; font-size: 13.5px; outline: none"
+            placeholder="去哪、几天、大概花多少、喜欢什么……随便说"
           />
-          <button type="submit" class="glass-btn-primary">AI 智能规划</button>
+          <button type="submit" class="glass-btn-primary">帮我排一排</button>
         </form>
 
         <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap">
-          <button type="button" class="glass-btn-primary" @click="emit('navigate', 'explore')">
-            进入 {{ city }} 漫游地图
-          </button>
-          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">
-            寻找同频搭子
-          </button>
-          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'avatar')">
-            定制 3D 立体形象
-          </button>
+          <button type="button" class="glass-btn-primary" @click="emit('navigate', 'explore')">看看{{ city }}附近</button>
+          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">找个人一起</button>
+          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'avatar')">捏个自己的形象</button>
         </div>
       </div>
 
+      <!-- 主理人手记 -->
       <div class="glass-panel" style="padding: 20px; display: flex; flex-direction: column; gap: 10px">
         <div style="display: flex; justify-content: space-between; align-items: center">
-          <strong style="font-size: 15px">栖境专用旅行 Agent</strong>
-          <span class="glass-tag green">真实 POI + 活动库</span>
+          <strong style="font-size: 15px">主理人手记</strong>
+          <span style="font-size: 12px; color: var(--ink-muted)">{{ keeperNote.date }}</span>
         </div>
-        <p style="font-size: 13px; color: var(--ink-secondary); margin: 0; line-height: 1.6">
-          自动调用高德 POI 搜索、路线规划、实时天气，并匹配 CityMate 招募中的线下活动与同频伙伴。
-        </p>
-        <button
-          type="button"
-          class="glass-btn-secondary"
-          style="justify-content: flex-start"
-          @click="emit('launchAgent', '我准备在成都玩两天，预算800元，喜欢美食、动漫和摄影，希望行程不要太赶。', '成都')"
-        >
-          示例：成都2日 · 预算800 · 动漫美食摄影
-        </button>
-        <button
-          type="button"
-          class="glass-btn-secondary"
-          style="justify-content: flex-start"
-          @click="emit('launchAgent', '我准备周末去杭州玩1天，喜欢咖啡社交和日落摄影，想认识志同道合的朋友。', '杭州')"
-        >
-          示例：杭州周末 · 咖啡与西湖日落摄影
-        </button>
+        <p class="cm-handwrite" style="margin: 0">{{ keeperNote.text }}</p>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--ink-muted)">
+          <span>—— 阿栖，在{{ city }}住了第六年</span>
+          <button
+            type="button"
+            class="glass-pill"
+            style="font-size: 12px"
+            @click="emit('launchAgent', `按主理人手记的思路，帮我在${city}安排一个下午`, city)"
+          >
+            照这个走一趟
+          </button>
+        </div>
       </div>
     </section>
 
-    <!-- Hot Cities -->
+    <!-- 实时脉搏 -->
+    <div class="glass-panel cm-ticker" aria-live="polite">
+      <span class="cm-ticker-dot" />
+      <strong style="flex: none">附近有 {{ pulse?.nearbyActive ?? '…' }} 人刚出门</strong>
+      <div class="cm-ticker-track">
+        <span :key="tick">{{ tickerText }}</span>
+      </div>
+      <button type="button" class="glass-pill" style="flex: none; font-size: 12px" @click="emit('navigate', 'moments')">我也写一条</button>
+    </div>
+
+    <!-- 探店笔记 -->
     <div style="display: flex; justify-content: space-between; align-items: center; margin: 22px 0 12px">
-      <h2 style="margin: 0; font-size: 19px; font-weight: 800">热门漫游城市</h2>
-      <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'explore')">打开全景地图</button>
+      <h2 style="margin: 0; font-size: 19px; font-weight: 800">大家最近去了哪</h2>
+      <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'moments')">看全部笔记</button>
+    </div>
+    <SkeletonCards v-if="loading" :cards="3" />
+    <EmptyState
+      v-else-if="!posts.length"
+      title="这里还空着"
+      hint="还没人写过这座城。你去过的那家小店，可能正是别人在找的。"
+      action-text="写第一篇"
+      @action="emit('navigate', 'moments')"
+    />
+    <div v-else class="glass-grid-2">
+      <article v-for="post in posts" :key="post.id" class="glass-panel cm-note">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <AnimeAvatar :config="post.avatarConfig" :size="34" />
+          <div style="flex: 1; min-width: 0">
+            <strong style="font-size: 13.5px">{{ shortName(post.nickname) }}</strong>
+            <div class="cm-note-meta">{{ relativeTime(post.createdAt) }} · {{ post.city }}{{ post.placeName ? ` · ${post.placeName}` : '' }}</div>
+          </div>
+        </div>
+        <p style="margin: 0; font-size: 13.5px; line-height: 1.7">{{ post.content }}</p>
+        <div class="cm-note-meta">♡ {{ post.likesCount }} · 💬 {{ post.commentsCount }}</div>
+      </article>
+    </div>
+
+    <!-- Hot Cities -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin: 26px 0 12px">
+      <h2 style="margin: 0; font-size: 19px; font-weight: 800">换个城市待几天</h2>
     </div>
     <div class="glass-grid-4">
       <div
         v-for="c in HOT_CITIES"
         :key="c.name"
         class="glass-panel"
+        role="button"
+        tabindex="0"
         style="padding: 16px; cursor: pointer; display: flex; flex-direction: column; gap: 8px"
         :style="city === c.name ? { borderColor: '#2563eb', background: 'rgba(239, 246, 255, 0.78)' } : {}"
-        @click="
-          emit('cityChange', c.name);
-          emit('navigate', 'explore');
-        "
+        @click="emit('cityChange', c.name)"
+        @keydown.enter="emit('cityChange', c.name)"
       >
         <div style="display: flex; justify-content: space-between; align-items: center">
           <strong style="font-size: 16px">{{ c.name }}</strong>
           <span class="glass-tag blue">{{ c.tag }}</span>
         </div>
-        <p style="margin: 0; font-size: 12.5px; color: var(--ink-secondary); line-height: 1.5">{{ c.desc }}</p>
+        <p style="margin: 0; font-size: 12.5px; color: var(--ink-secondary); line-height: 1.6">{{ c.desc }}</p>
       </div>
     </div>
 
     <!-- Hot Activities -->
     <div style="display: flex; justify-content: space-between; align-items: center; margin: 26px 0 12px">
-      <h2 style="margin: 0; font-size: 19px; font-weight: 800">{{ city }} 热门活动组局</h2>
-      <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'explore')">在地图中查看</button>
+      <h2 style="margin: 0; font-size: 19px; font-weight: 800">{{ city }}这几天有人在组局</h2>
+      <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'explore')">在地图上看</button>
     </div>
-    <div class="glass-grid-3">
+    <SkeletonCards v-if="loading" :cards="3" />
+    <EmptyState
+      v-else-if="!activities.length"
+      :title="`${city}这几天还没人组局`"
+      hint="不如你来起个头？哪怕只是“周六下午一起去喝杯咖啡”。"
+      action-text="去地图上发起"
+      @action="emit('navigate', 'explore')"
+    />
+    <div v-else class="glass-grid-3">
       <div v-for="act in activities" :key="act.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
         <div style="display: flex; justify-content: space-between; align-items: center">
           <span class="glass-tag blue">{{ act.category }}</span>
-          <span v-if="act.isAd" class="glass-tag amber">商家合作</span>
-          <span v-else class="glass-tag green">{{ act.memberCount }}/{{ act.capacity }} 人</span>
+          <span v-if="act.isAd" class="cm-ad-label">推广</span>
+          <span v-else class="glass-tag green">还差 {{ Math.max(0, act.capacity - act.memberCount) }} 人</span>
         </div>
         <strong style="font-size: 15.5px">{{ act.title }}</strong>
-        <p style="margin: 0; font-size: 13px; color: var(--ink-secondary); line-height: 1.55">{{ act.description }}</p>
+        <p style="margin: 0; font-size: 13px; color: var(--ink-secondary); line-height: 1.6">{{ act.description }}</p>
         <div style="font-size: 12px; color: var(--ink-muted)">
-          {{ act.placeName }} · {{ act.startTime }} · 人均约 ¥{{ act.budgetPerPerson }}
+          {{ act.placeName }} · {{ act.startTime }} · 人均 ¥{{ act.budgetPerPerson }} 左右
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px">
           <div style="display: flex; align-items: center; gap: 8px">
             <AnimeAvatar :config="act.creatorAvatar" :size="28" />
-            <span style="font-size: 12.5px; font-weight: 600">{{ act.creatorName.split('·')[0] }}</span>
+            <span style="font-size: 12.5px; font-weight: 600">{{ shortName(act.creatorName) }} 发起</span>
           </div>
-          <button
-            type="button"
-            :class="act.joinedByMe ? 'glass-btn-secondary' : 'glass-btn-primary'"
-            @click="emit('openActivity', act.id)"
-          >
-            {{ act.joinedByMe ? '已报名' : '查看报名' }}
+          <button type="button" :class="act.joinedByMe ? 'glass-btn-secondary' : 'glass-btn-primary'" @click="emit('openActivity', act.id)">
+            {{ act.joinedByMe ? '我已报名' : '看看详情' }}
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Partners -->
+    <!-- Partners & 推广位 -->
     <div style="display: flex; justify-content: space-between; align-items: center; margin: 26px 0 12px">
-      <h2 style="margin: 0; font-size: 19px; font-weight: 800">{{ city }} 推荐同频搭子</h2>
-      <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">查看更多匹配</button>
+      <h2 style="margin: 0; font-size: 19px; font-weight: 800">也许聊得来的人</h2>
+      <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">多看几个</button>
     </div>
-    <div class="glass-grid-3">
+    <SkeletonCards v-if="loading" :cards="3" />
+    <div v-else class="glass-grid-3">
       <div v-for="p in partners" :key="p.user.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
         <div style="display: flex; align-items: center; gap: 12px">
           <AnimeAvatar :config="p.user.avatarConfig" :size="50" />
           <div style="flex: 1">
             <div style="display: flex; justify-content: space-between; align-items: center">
-              <strong style="font-size: 15px">{{ p.user.displayName }}</strong>
-              <span class="glass-tag rose">同频 {{ p.score }}%</span>
+              <strong style="font-size: 15px">{{ shortName(p.user.displayName) }}</strong>
+              <span class="glass-tag rose">合拍度 {{ p.score }}</span>
             </div>
-            <div style="font-size: 12px; color: var(--ink-muted); margin-top: 2px">
-              常驻 {{ p.user.residentCity }} · {{ p.user.budgetPref }}
-            </div>
+            <div style="font-size: 12px; color: var(--ink-muted); margin-top: 2px">住在{{ p.user.residentCity }} · {{ p.user.budgetPref }}</div>
           </div>
         </div>
-        <p style="margin: 0; font-size: 13px; color: var(--ink-secondary)">{{ p.user.bio }}</p>
+        <p style="margin: 0; font-size: 13px; color: var(--ink-secondary)">“{{ p.user.bio }}”</p>
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
           <span v-for="tag in p.user.interests" :key="tag" class="glass-tag">{{ tag }}</span>
         </div>
       </div>
-    </div>
-
-    <!-- Moments & Coupons -->
-    <div class="glass-grid-2" style="margin-top: 26px">
-      <div class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 12px">
+      <div v-for="c in coupons.slice(0, 1)" :key="c.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 8px">
         <div style="display: flex; justify-content: space-between; align-items: center">
-          <strong style="font-size: 16px">城市风物动态</strong>
-          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'moments')">去广场</button>
+          <strong style="font-size: 14.5px">{{ c.store_name }}</strong>
+          <span class="cm-ad-label">推广</span>
         </div>
-        <div v-for="post in posts" :key="post.id" style="padding: 10px; border-radius: 14px; background: rgba(255,255,255,0.5)">
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px">
-            <AnimeAvatar :config="post.avatarConfig" :size="30" />
-            <strong style="font-size: 13px">{{ post.nickname }}</strong>
-            <span style="font-size: 11.5px; color: var(--ink-muted)">{{ post.city }} · {{ post.placeName }}</span>
-          </div>
-          <p style="margin: 0; font-size: 13px; line-height: 1.55">{{ post.content }}</p>
-        </div>
-      </div>
-
-      <div class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 12px">
-        <div style="display: flex; justify-content: space-between; align-items: center">
-          <strong style="font-size: 16px">合作空间与礼遇</strong>
-          <span class="glass-tag amber">商家合作</span>
-        </div>
-        <div v-for="c in coupons" :key="c.id" style="padding: 12px; border-radius: 14px; background: rgba(255,255,255,0.5)">
-          <div style="font-weight: 700; font-size: 14px">{{ c.store_name }}</div>
-          <div style="font-size: 13px; color: var(--accent-sapphire); font-weight: 600; margin-top: 2px">
-            {{ c.title }} · {{ c.discount_text }}
-          </div>
-          <div style="font-size: 11.5px; color: var(--ink-muted); margin-top: 2px">城市：{{ c.city }}</div>
-        </div>
+        <div style="font-size: 13px; color: var(--accent-sapphire); font-weight: 600">{{ c.title }} · {{ c.discount_text }}</div>
+        <p style="margin: 0; font-size: 12px; color: var(--ink-muted); line-height: 1.6">
+          这是商家付费的展示位。{{ c.city }}可用，到店报“栖境”即可。
+        </p>
       </div>
     </div>
   </div>

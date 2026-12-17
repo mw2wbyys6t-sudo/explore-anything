@@ -1,33 +1,33 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { api } from '../../api/client';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
-import type { ActivityRecord, PublicMapUser, RuntimeConfigInfo, UnifiedPoi } from '../../types';
+import type { ActivityRecord, MomentPostRecord, PublicMapUser, RuntimeConfigInfo, UnifiedPoi } from '../../types';
+import { shortName, toast } from '../../utils/human';
 import AnimeAvatar from './AnimeAvatar.vue';
 
-const props = defineProps<{
-  city: string;
-  config: RuntimeConfigInfo | null;
-}>();
+/*
+ * 漫游·地图 —— 高德开放平台能力集中展示：
+ *  JS API 2.0 + 插件：Geolocation 定位 / Geocoder 逆地理（当前所在区）/ Weather 实时天气 /
+ *  MarkerCluster 点聚合 / HeatMap 打卡热力 / Circle 步行 15 分钟可达圈 / Polyline 路线绘制
+ *  Web 服务（经后端代理，保护 Key）：POI 关键字 & 周边搜索、步行/骑行/驾车/公交 四种路线对比、天气兜底
+ *  任一环节失败都会降级：JS 失败 → 用后端数据 + 列表；定位失败 → 城市中心；天气失败 → 隐藏卡片
+ */
 
-const emit = defineEmits<{
-  (e: 'openActivity', id: number): void;
-  (e: 'openCreateActivity'): void;
-}>();
+const props = defineProps<{ city: string; config: RuntimeConfigInfo | null }>();
+const emit = defineEmits<{ (e: 'openActivity', id: number): void; (e: 'openCreateActivity'): void }>();
 
-const mapMode = ref<'explore' | 'social' | 'data'>('explore');
-const searchQuery = ref('独立咖啡');
+type Mode = 'explore' | 'social' | 'data';
+type RouteMode = 'walking' | 'bicycling' | 'driving' | 'transit';
+const mapMode = ref<Mode>('explore');
+const searchQuery = ref('咖啡');
 const pois = ref<UnifiedPoi[]>([]);
 const activities = ref<ActivityRecord[]>([]);
 const mapUsers = ref<PublicMapUser[]>([]);
+const checkins = ref<MomentPostRecord[]>([]);
 const selectedPoi = ref<UnifiedPoi | null>(null);
-const center = ref({ lng: 120.1551, lat: 30.2588 });
-const mapContainerRef = ref<HTMLDivElement | null>(null);
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let amapInstance: any = null;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let amapMarkers: any[] = [];
+const loading = ref(false);
+const mapReady = ref(false);
+const mapFailed = ref(false);
 
 const CITY_CENTERS: Record<string, { lng: number; lat: number }> = {
   杭州: { lng: 120.1551, lat: 30.2588 },
@@ -35,183 +35,517 @@ const CITY_CENTERS: Record<string, { lng: number; lat: number }> = {
   成都: { lng: 104.0668, lat: 30.657 },
   北京: { lng: 116.4074, lat: 39.9042 },
 };
+const center = ref({ ...(CITY_CENTERS[props.city] ?? CITY_CENTERS['杭州']) });
+const me = ref<{ lng: number; lat: number; source: 'gps' | 'city' } | null>(null);
+const district = ref('');
+const weather = ref<{ text: string; temp: string; wind: string; humidity: string; tip: string } | null>(null);
+const showWalkCircle = ref(true);
+const routes = ref<Array<{ mode: RouteMode; label: string; distance: number; duration: number; polyline: Array<[number, number]> }>>([]);
+const routing = ref(false);
+const activeRoute = ref<RouteMode | null>(null);
 
-async function loadMapData() {
-  center.value = CITY_CENTERS[props.city] ?? CITY_CENTERS['杭州'];
+const QUICK = ['咖啡', '书店', '小吃', '公园', '展览', '酒馆'];
+const ROUTE_LABEL: Record<RouteMode, string> = { walking: '走路', bicycling: '骑车', driving: '打车', transit: '公交地铁' };
+const mapContainerRef = ref<HTMLDivElement | null>(null);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+let map: Any = null;
+let cluster: Any = null;
+let heat: Any = null;
+let walkCircle: Any = null;
+let meMarker: Any = null;
+let routeLine: Any = null;
+let plainMarkers: Any[] = [];
+const AMapG = () => (window as Any).AMap as Any;
+
+const origin = computed(() => me.value ?? { ...center.value, source: 'city' as const });
+
+/** 15 分钟步行可达圈：按 4.8km/h 的城市平均步速 ≈ 1200 米（直线估算，实际受路网影响） */
+const WALK_RADIUS = 1200;
+const withinWalk = computed(() =>
+  pois.value.filter((p) => distance(origin.value, p) <= WALK_RADIUS).length
+);
+
+/** 简单的“区域分析”：按行政区统计 POI 数量与平均评分，用于数据模式 */
+const districtStats = computed(() => {
+  const m = new Map<string, { n: number; rating: number }>();
+  for (const p of pois.value) {
+    const k = p.adname || '未知';
+    const cur = m.get(k) ?? { n: 0, rating: 0 };
+    cur.n += 1;
+    cur.rating += p.rating || 0;
+    m.set(k, cur);
+  }
+  return [...m.entries()]
+    .map(([name, v]) => ({ name, n: v.n, avg: v.n ? v.rating / v.n : 0 }))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 5);
+});
+const maxStat = computed(() => Math.max(1, ...districtStats.value.map((d) => d.n)));
+
+function distance(a: { lng: number; lat: number }, b: { lng: number; lat: number }) {
+  const R = 6371000;
+  const toR = (d: number) => (d * Math.PI) / 180;
+  const dLat = toR(b.lat - a.lat);
+  const dLng = toR(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function fmtDist(m: number) {
+  return m < 1000 ? `${Math.round(m)} 米` : `${(m / 1000).toFixed(1)} 公里`;
+}
+function fmtDur(s: number) {
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
+}
+
+function weatherTip(text: string, temp: number) {
+  if (/雨/.test(text)) return '有雨，带把伞。适合找家书店或咖啡馆坐着。';
+  if (/雪/.test(text)) return '下雪了，路滑慢点走，拍照倒是好时候。';
+  if (temp >= 32) return '挺热的，尽量走树荫，午后别在外面晒太久。';
+  if (temp <= 5) return '有点冷，多穿一件，热乎的小吃会很香。';
+  if (/晴/.test(text)) return '天气不错，傍晚的光会很好看。';
+  return '天气还行，随便走走都舒服。';
+}
+
+async function loadWeather() {
+  weather.value = null;
+  const fromBackend = async () => {
+    const r = await v1Api.getWeather(props.city).catch(() => null);
+    const w = r?.weather;
+    if (w?.weather) {
+      const t = Number(w.temperature);
+      weather.value = { text: w.weather, temp: String(w.temperature), wind: `${w.winddirection ?? ''}风 ${w.windpower ?? ''}级`, humidity: String(w.humidity ?? '-'), tip: weatherTip(w.weather, t) };
+    }
+  };
+  const AMap = AMapG();
+  if (AMap?.Weather) {
+    try {
+      new AMap.Weather().getLive(props.city, (err: unknown, d: Any) => {
+        if (!err && d?.weather) {
+          weather.value = { text: d.weather, temp: String(d.temperature), wind: `${d.windDirection}风 ${d.windPower}级`, humidity: String(d.humidity), tip: weatherTip(d.weather, Number(d.temperature)) };
+        } else void fromBackend();
+      });
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  await fromBackend();
+}
+
+function reverseGeocode() {
+  const AMap = AMapG();
+  district.value = '';
+  if (!AMap?.Geocoder) return;
   try {
-    const [placeRes, actRes, userRes] = await Promise.all([
-      v1Api.searchPlaces(searchQuery.value || '景点', props.city),
-      v1Api.listActivities({ city: props.city }),
-      v1Api.getMapUsers(props.city),
-    ]);
-    pois.value = placeRes.places;
-    activities.value = actRes.activities;
-    mapUsers.value = userRes.users;
-    renderAmapMarkers();
+    new AMap.Geocoder({ city: props.city }).getAddress([origin.value.lng, origin.value.lat], (status: string, r: Any) => {
+      if (status === 'complete' && r?.regeocode) {
+        const c = r.regeocode.addressComponent ?? {};
+        district.value = [c.district, c.township, c.street].filter(Boolean).join(' · ') || r.regeocode.formattedAddress || '';
+      }
+    });
   } catch {
     // ignore
   }
 }
 
-function renderAmapMarkers() {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const AMap = (window as any).AMap;
-  if (!amapInstance || !AMap) return;
-  amapInstance.setCenter([center.value.lng, center.value.lat]);
-  if (amapMarkers.length) {
-    amapInstance.remove(amapMarkers);
-    amapMarkers = [];
+function locateMe() {
+  const done = (lng: number, lat: number, source: 'gps' | 'city') => {
+    me.value = { lng, lat, source };
+    if (source === 'gps') toast('找到你了，周边结果按离你的距离排');
+    void searchNearby();
+    drawMe();
+    reverseGeocode();
+  };
+  const fallback = () => {
+    const c = CITY_CENTERS[props.city] ?? CITY_CENTERS['杭州'];
+    toast(`没拿到定位，先从${props.city}市中心开始看`, 'warn');
+    done(c.lng, c.lat, 'city');
+  };
+  const AMap = AMapG();
+  if (AMap?.Geolocation) {
+    try {
+      new AMap.Geolocation({ enableHighAccuracy: true, timeout: 8000 }).getCurrentPosition((status: string, r: Any) => {
+        if (status === 'complete' && r?.position) done(r.position.lng, r.position.lat, 'gps');
+        else browserLocate(done, fallback);
+      });
+      return;
+    } catch {
+      // fall through
+    }
   }
-  for (const p of pois.value) {
-    const marker = new AMap.Marker({
-      position: [p.lng, p.lat],
-      title: p.name,
-    });
-    marker.on('click', () => {
-      selectedPoi.value = p;
-    });
-    amapMarkers.push(marker);
-  }
-  amapInstance.add(amapMarkers);
+  browserLocate(done, fallback);
+}
+function browserLocate(done: (lng: number, lat: number, s: 'gps') => void, fallback: () => void) {
+  if (!navigator.geolocation) return fallback();
+  // 浏览器返回 WGS84，与高德 GCJ02 存在百米级偏差；此处仅作兜底
+  navigator.geolocation.getCurrentPosition((p) => done(p.coords.longitude, p.coords.latitude, 'gps'), fallback, { timeout: 8000 });
 }
 
-function initAmapIfConfigured() {
-  if (!props.config?.amapJsConfigured || !props.config?.amapJsKey || !mapContainerRef.value) return;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const w = window as any;
-  if (props.config.useSecurityProxy) {
-    w._AMapSecurityConfig = { serviceHost: `${window.location.origin}/_AMapService` };
+async function searchKeyword() {
+  loading.value = true;
+  try {
+    const r = await v1Api.searchPlaces(searchQuery.value || '景点', props.city);
+    pois.value = r.places;
+    if (!r.places.length) toast(`没搜到“${searchQuery.value}”，换个说法试试？`, 'warn');
+  } catch {
+    toast('搜索暂时不可用，稍后再试', 'warn');
+  } finally {
+    loading.value = false;
+    renderPois();
   }
-  if (w.AMap) {
-    amapInstance = new w.AMap.Map(mapContainerRef.value, {
-      zoom: 13,
-      center: [center.value.lng, center.value.lat],
-      mapStyle: 'amap://styles/whitesmoke',
+}
+
+async function searchNearby() {
+  loading.value = true;
+  try {
+    const o = origin.value;
+    const r = await v1Api.nearbyPlaces(o.lng, o.lat, searchQuery.value, props.city, 2000);
+    pois.value = r.places.sort((a, b) => distance(o, a) - distance(o, b));
+  } catch {
+    await searchKeyword();
+    return;
+  } finally {
+    loading.value = false;
+  }
+  renderPois();
+}
+
+async function loadSocial() {
+  const [actRes, userRes, postRes] = await Promise.all([
+    v1Api.listActivities({ city: props.city }).catch(() => ({ activities: [] as ActivityRecord[] })),
+    v1Api.getMapUsers(props.city).catch(() => ({ users: [] as PublicMapUser[] })),
+    v1Api.listPosts(props.city).catch(() => ({ posts: [] as MomentPostRecord[] })),
+  ]);
+  activities.value = actRes.activities;
+  mapUsers.value = userRes.users;
+  checkins.value = postRes.posts.filter((p) => p.lng != null && p.lat != null);
+  renderHeat();
+}
+
+async function compareRoutes(p: UnifiedPoi) {
+  routing.value = true;
+  routes.value = [];
+  activeRoute.value = null;
+  const o = origin.value;
+  const modes: RouteMode[] = ['walking', 'bicycling', 'transit', 'driving'];
+  const res = await Promise.all(
+    modes.map((m) =>
+      v1Api
+        .planRoute(o.lng, o.lat, p.lng, p.lat, m, props.city)
+        .then((r) => ({ mode: m, label: ROUTE_LABEL[m], distance: r.route?.distance ?? 0, duration: r.route?.duration ?? 0, polyline: r.route?.polyline ?? [] }))
+        .catch(() => null)
+    )
+  );
+  routes.value = res.filter((x): x is NonNullable<typeof x> => !!x && x.duration > 0);
+  routing.value = false;
+  if (!routes.value.length) toast('路线暂时算不出来，可以先按直线距离估一下', 'warn');
+  else showRoute(fastest.value!.mode);
+}
+const fastest = computed(() => (routes.value.length ? [...routes.value].sort((a, b) => a.duration - b.duration)[0] : null));
+function routeAdvice() {
+  const w = routes.value.find((r) => r.mode === 'walking');
+  const f = fastest.value;
+  if (!f) return '';
+  if (w && w.duration <= 20 * 60) return `走过去 ${fmtDur(w.duration)}，不远，顺路还能看看街边的店。`;
+  if (f.mode === 'bicycling') return '骑车最快，路边找辆共享单车就行。';
+  if (f.mode === 'transit') return '坐地铁/公交最稳，高峰期也不太会堵。';
+  return `打车最快（约 ${fmtDur(f.duration)}），但晚高峰可能翻倍。`;
+}
+
+function selectPoi(p: UnifiedPoi) {
+  selectedPoi.value = p;
+  routes.value = [];
+  map?.setZoomAndCenter(16, [p.lng, p.lat]);
+}
+
+// ---------------- 地图渲染 ----------------
+function renderPois() {
+  const AMap = AMapG();
+  if (!map || !AMap) return;
+  if (cluster) {
+    cluster.setMap(null);
+    cluster = null;
+  }
+  if (plainMarkers.length) {
+    map.remove(plainMarkers);
+    plainMarkers = [];
+  }
+  if (mapMode.value !== 'explore') return;
+  const points = pois.value.map((p) => ({ lnglat: [p.lng, p.lat], poi: p }));
+  if (AMap.MarkerCluster) {
+    cluster = new AMap.MarkerCluster(map, points, {
+      gridSize: 60,
+      renderMarker: (ctx: Any) => {
+        const p = ctx.data[0].poi as UnifiedPoi;
+        ctx.marker.setContent(`<div class="cm-pin" title="${p.name}"><span>${p.name.slice(0, 8)}</span></div>`);
+        ctx.marker.setOffset(new AMap.Pixel(-12, -30));
+        ctx.marker.on('click', () => selectPoi(p));
+      },
     });
-    renderAmapMarkers();
+  } else {
+    plainMarkers = pois.value.map((p) => {
+      const mk = new AMap.Marker({ position: [p.lng, p.lat], title: p.name });
+      mk.on('click', () => selectPoi(p));
+      return mk;
+    });
+    map.add(plainMarkers);
+  }
+  if (pois.value.length && !me.value) map.setFitView(null, false, [80, 80, 380, 80]);
+}
+
+function drawMe() {
+  const AMap = AMapG();
+  if (!map || !AMap) return;
+  const o = origin.value;
+  if (meMarker) map.remove(meMarker);
+  meMarker = new AMap.Marker({ position: [o.lng, o.lat], content: '<div class="cm-me"></div>', offset: new AMap.Pixel(-9, -9), zIndex: 200 });
+  map.add(meMarker);
+  if (walkCircle) map.remove(walkCircle);
+  walkCircle = null;
+  if (showWalkCircle.value) {
+    walkCircle = new AMap.Circle({ center: [o.lng, o.lat], radius: WALK_RADIUS, strokeColor: '#2563eb', strokeOpacity: 0.5, strokeWeight: 1.5, strokeStyle: 'dashed', fillColor: '#3b82f6', fillOpacity: 0.07, bubble: true });
+    map.add(walkCircle);
+  }
+  map.setZoomAndCenter(15, [o.lng, o.lat]);
+}
+
+function renderHeat() {
+  const AMap = AMapG();
+  if (!map || !AMap) return;
+  if (mapMode.value !== 'data') {
+    heat?.hide?.();
     return;
   }
-  const script = document.createElement('script');
-  script.src = `https://webapi.amap.com/maps?v=2.0&key=${props.config.amapJsKey}`;
-  script.async = true;
-  script.onload = () => {
+  // 热力来源：真实打卡笔记（权重高）+ 活动地点 + 公开位置用户 + 当前 POI（权重低）
+  const data = [
+    ...checkins.value.map((p) => ({ lng: p.lng!, lat: p.lat!, count: 6 + p.likesCount })),
+    ...activities.value.map((a) => ({ lng: a.lng, lat: a.lat, count: 4 + a.memberCount })),
+    ...mapUsers.value.map((u) => ({ lng: u.lng, lat: u.lat, count: 3 })),
+    ...pois.value.map((p) => ({ lng: p.lng, lat: p.lat, count: Math.max(1, Math.round(p.rating)) })),
+  ];
+  try {
+    if (!heat && AMap.HeatMap) heat = new AMap.HeatMap(map, { radius: 32, opacity: [0, 0.75] });
+    heat?.setDataSet({ data, max: 12 });
+    heat?.show?.();
+  } catch {
+    // 热力插件不可用时静默降级，右侧统计仍然可看
+  }
+}
+
+function showRoute(mode: RouteMode) {
+  const AMap = AMapG();
+  activeRoute.value = mode;
+  const r = routes.value.find((x) => x.mode === mode);
+  if (!map || !AMap || !r?.polyline.length) return;
+  if (routeLine) map.remove(routeLine);
+  routeLine = new AMap.Polyline({ path: r.polyline, strokeColor: mode === 'walking' ? '#10b981' : mode === 'bicycling' ? '#f59e0b' : mode === 'transit' ? '#2563eb' : '#ec4899', strokeWeight: 6, strokeOpacity: 0.85, lineJoin: 'round', showDir: true });
+  map.add(routeLine);
+  map.setFitView([routeLine], false, [80, 80, 380, 80]);
+}
+
+function initMap() {
+  const cfg = props.config;
+  if (!cfg?.amapJsConfigured || !cfg.amapJsKey || !mapContainerRef.value) {
+    mapFailed.value = true;
+    return;
+  }
+  const w = window as Any;
+  if (cfg.useSecurityProxy) w._AMapSecurityConfig = { serviceHost: `${window.location.origin}/_AMapService` };
+  const plugins = 'AMap.Geolocation,AMap.Geocoder,AMap.Weather,AMap.MarkerCluster,AMap.HeatMap,AMap.Scale,AMap.ToolBar';
+  const create = () => {
     if (!mapContainerRef.value || !w.AMap) return;
-    amapInstance = new w.AMap.Map(mapContainerRef.value, {
-      zoom: 13,
-      center: [center.value.lng, center.value.lat],
-      mapStyle: 'amap://styles/whitesmoke',
-    });
-    renderAmapMarkers();
+    try {
+      map = new w.AMap.Map(mapContainerRef.value, { zoom: 13, center: [center.value.lng, center.value.lat], mapStyle: 'amap://styles/whitesmoke', viewMode: '2D' });
+      if (w.AMap.Scale) map.addControl(new w.AMap.Scale());
+      if (w.AMap.ToolBar) map.addControl(new w.AMap.ToolBar({ position: 'RB', offset: [16, 90] }));
+      mapReady.value = true;
+      renderPois();
+      renderHeat();
+      void loadWeather();
+      reverseGeocode();
+    } catch {
+      mapFailed.value = true;
+    }
   };
-  document.head.appendChild(script);
+  if (w.AMap) {
+    // 已加载过：补加载插件
+    w.AMap.plugin(plugins.split(','), create);
+    return;
+  }
+  const s = document.createElement('script');
+  s.src = `https://webapi.amap.com/maps?v=2.0&key=${cfg.amapJsKey}&plugin=${plugins}`;
+  s.async = true;
+  s.onload = create;
+  s.onerror = () => {
+    mapFailed.value = true;
+    toast('地图底图没加载出来，列表和路线仍然可以用', 'warn');
+    void loadWeather();
+  };
+  document.head.appendChild(s);
 }
 
 onMounted(async () => {
-  if (!props.config) {
-    await api.getRuntimeConfig().catch(() => null);
-  }
-  await loadMapData();
-  initAmapIfConfigured();
+  initMap();
+  await Promise.all([searchKeyword(), loadSocial()]);
+  if (mapFailed.value) void loadWeather();
 });
-
-watch(() => props.city, () => void loadMapData());
-onUnmounted(() => {
-  if (amapInstance) {
-    amapInstance.destroy();
-    amapInstance = null;
+watch(
+  () => props.city,
+  (c) => {
+    center.value = { ...(CITY_CENTERS[c] ?? CITY_CENTERS['杭州']) };
+    me.value = null;
+    selectedPoi.value = null;
+    routes.value = [];
+    map?.setZoomAndCenter(13, [center.value.lng, center.value.lat]);
+    void searchKeyword();
+    void loadSocial();
+    void loadWeather();
+    reverseGeocode();
   }
+);
+watch(mapMode, () => {
+  renderPois();
+  renderHeat();
+});
+watch(showWalkCircle, drawMe);
+onUnmounted(() => {
+  map?.destroy();
+  map = null;
+  cluster = heat = walkCircle = meMarker = routeLine = null;
 });
 </script>
 
 <template>
-  <div style="position: relative; height: calc(100vh - 82px); margin: 10px 18px 0; border-radius: 24px; overflow: hidden; border: 1px solid rgba(255,255,255,0.75); box-shadow: var(--glass-shadow-lg)">
-    <!-- Amap Live Canvas -->
+  <div class="cm-map-wrap">
     <div ref="mapContainerRef" style="position: absolute; inset: 0; background: #e8eef6" />
-
-    <!-- Top Mode Switcher -->
-    <div
-      class="glass-panel"
-      style="position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 4px; display: flex; gap: 4px; border-radius: 999px"
-    >
-      <button
-        type="button"
-        class="glass-nav-btn"
-        :class="{ active: mapMode === 'explore' }"
-        @click="mapMode = 'explore'"
-      >
-        探索模式 (POI)
-      </button>
-      <button
-        type="button"
-        class="glass-nav-btn"
-        :class="{ active: mapMode === 'social' }"
-        @click="mapMode = 'social'"
-      >
-        社交模式 (3D 形象/活动)
-      </button>
-      <button
-        type="button"
-        class="glass-nav-btn"
-        :class="{ active: mapMode === 'data' }"
-        @click="mapMode = 'data'"
-      >
-        数据模式 (商业热度)
-      </button>
+    <div v-if="mapFailed" class="cm-map-fallback">
+      地图底图暂时没加载出来（网络或 Key 配置问题）。<br />左侧的搜索、周边和路线对比照常能用。
     </div>
 
-    <!-- Left Glass Search & POI Panel -->
-    <aside
-      class="glass-panel-strong"
-      style="position: absolute; top: 14px; left: 14px; width: 340px; max-height: calc(100% - 28px); overflow-y: auto; z-index: 25; padding: 16px; display: flex; flex-direction: column; gap: 12px"
-    >
-      <form style="display: flex; gap: 6px" @submit.prevent="loadMapData">
-        <input v-model="searchQuery" class="glass-input" placeholder="搜索咖啡、书店、景点..." />
-        <button type="submit" class="glass-btn-primary">探索</button>
-      </form>
+    <!-- 模式切换 -->
+    <div class="glass-panel cm-map-modes" style="position: absolute; top: 84px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 4px; display: flex; gap: 4px; border-radius: 999px">
+      <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'explore' }" @click="mapMode = 'explore'">找地方</button>
+      <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'social' }" @click="mapMode = 'social'">看看谁在附近</button>
+      <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'data' }" @click="mapMode = 'data'">哪儿最热闹</button>
+    </div>
 
-      <div v-if="selectedPoi" style="padding: 12px; border-radius: 14px; background: rgba(239, 246, 255, 0.85)">
-        <div style="display: flex; justify-content: space-between; align-items: center">
-          <strong style="font-size: 14px">{{ selectedPoi.name }}</strong>
-          <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" @click="selectedPoi = null">关闭</button>
+    <!-- 左侧面板 -->
+    <aside class="glass-panel-strong cm-map-side">
+      <!-- 天气 & 位置 -->
+      <div style="display: flex; gap: 10px; align-items: stretch">
+        <div style="flex: 1; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.65)">
+          <div class="cm-note-meta">{{ me?.source === 'gps' ? '你现在在' : '正在看' }}</div>
+          <div style="font-weight: 700; font-size: 13.5px; margin-top: 2px">{{ district || city }}</div>
+          <button type="button" class="glass-pill" style="margin-top: 6px; font-size: 11.5px" @click="locateMe">
+            {{ me?.source === 'gps' ? '重新定位' : '用我的位置' }}
+          </button>
         </div>
-        <div style="font-size: 12px; color: var(--ink-secondary); margin-top: 4px">{{ selectedPoi.address }}</div>
-        <div style="font-size: 12px; color: var(--accent-sapphire); margin-top: 4px">
-          评分 {{ selectedPoi.rating.toFixed(1) }} · {{ selectedPoi.domainLabel }}
+        <div v-if="weather" style="flex: 1; padding: 10px 12px; border-radius: 14px; background: rgba(239,246,255,.85)">
+          <div class="cm-note-meta">{{ city }} · 实况</div>
+          <div style="font-weight: 800; font-size: 18px">{{ weather.temp }}° <span style="font-size: 13px; font-weight: 600">{{ weather.text }}</span></div>
+          <div class="cm-note-meta">{{ weather.wind }} · 湿度 {{ weather.humidity }}%</div>
         </div>
       </div>
+      <div v-if="weather" style="font-size: 12.5px; color: var(--ink-secondary); line-height: 1.6">{{ weather.tip }}</div>
 
-      <div style="display: flex; flex-direction: column; gap: 8px">
+      <form style="display: flex; gap: 6px" @submit.prevent="me ? searchNearby() : searchKeyword()">
+        <input v-model="searchQuery" class="glass-input" :placeholder="me ? '附近想找点什么？' : `在${city}找咖啡、书店、小吃…`" aria-label="搜索地点" />
+        <button type="submit" class="glass-btn-primary" :disabled="loading">{{ loading ? '找…' : '找' }}</button>
+      </form>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <button
+          v-for="q in QUICK"
+          :key="q"
+          type="button"
+          class="glass-pill"
+          :class="{ active: searchQuery === q }"
+          style="font-size: 12px"
+          @click="searchQuery = q; me ? searchNearby() : searchKeyword()"
+        >
+          {{ q }}
+        </button>
+      </div>
+      <label v-if="me" style="display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-secondary)">
+        <input v-model="showWalkCircle" type="checkbox" />
+        显示步行 15 分钟范围（约 1.2 公里）· 圈内 {{ withinWalk }} 家
+      </label>
+
+      <!-- POI 详情 + 路线对比 -->
+      <div v-if="selectedPoi" style="padding: 12px; border-radius: 14px; background: rgba(239, 246, 255, 0.9); display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+          <strong style="font-size: 14.5px">{{ selectedPoi.name }}</strong>
+          <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" @click="selectedPoi = null; routes = []">收起</button>
+        </div>
+        <div style="font-size: 12px; color: var(--ink-secondary)">{{ selectedPoi.address || selectedPoi.adname }}</div>
+        <div style="font-size: 12px; color: var(--ink-secondary)">
+          <span v-if="selectedPoi.rating">★ {{ selectedPoi.rating.toFixed(1) }}</span>
+          <span v-if="selectedPoi.cost"> · 人均 ¥{{ selectedPoi.cost }}</span>
+          <span v-if="selectedPoi.opentime"> · {{ selectedPoi.opentime }}</span>
+          · 离{{ me?.source === 'gps' ? '你' : '市中心' }} {{ fmtDist(distance(origin, selectedPoi)) }}
+        </div>
+        <div v-if="selectedPoi.tel" style="font-size: 12px">电话 {{ selectedPoi.tel }}</div>
+        <div v-if="selectedPoi.discoveryReason" style="font-size: 12px; color: var(--ink-muted)">{{ selectedPoi.discoveryReason }}</div>
+        <button type="button" class="glass-btn-primary" :disabled="routing" @click="compareRoutes(selectedPoi)">
+          {{ routing ? '正在算四种走法…' : '怎么过去？比一比' }}
+        </button>
+        <template v-if="routes.length">
+          <button
+            v-for="r in routes"
+            :key="r.mode"
+            type="button"
+            class="cm-route-row"
+            :class="{ best: fastest?.mode === r.mode }"
+            :style="activeRoute === r.mode ? { outline: '2px solid #2563eb' } : {}"
+            style="border: none; cursor: pointer; text-align: left"
+            @click="showRoute(r.mode)"
+          >
+            <strong>{{ r.label }}</strong>
+            <span>{{ fmtDur(r.duration) }} · {{ fmtDist(r.distance) }}</span>
+            <span v-if="fastest?.mode === r.mode" class="glass-tag green" style="font-size: 11px">最快</span>
+            <span v-else />
+          </button>
+          <div style="font-size: 12.5px; color: var(--ink-secondary); line-height: 1.6">{{ routeAdvice() }}</div>
+        </template>
+      </div>
+
+      <!-- 列表 -->
+      <div v-if="loading && !pois.length" style="display: flex; flex-direction: column; gap: 8px">
+        <div v-for="i in 4" :key="i" class="cm-skel" style="height: 46px; border-radius: 14px; margin: 0" />
+      </div>
+      <div v-else-if="!pois.length" class="cm-note-meta" style="text-align: center; padding: 14px">
+        这附近暂时没找到。试试点上面的“公园”或“小吃”？
+      </div>
+      <div v-else style="display: flex; flex-direction: column; gap: 8px">
+        <div class="cm-note-meta">{{ pois.length }} 个结果 · 数据来自高德地图</div>
         <div
           v-for="p in pois"
           :key="p.id"
+          role="button"
+          tabindex="0"
           style="padding: 10px; border-radius: 14px; background: rgba(255,255,255,0.62); cursor: pointer"
-          @click="
-            selectedPoi = p;
-            center = { lng: p.lng, lat: p.lat };
-            amapInstance?.setCenter([p.lng, p.lat]);
-          "
+          :style="selectedPoi?.id === p.id ? { outline: '2px solid #2563eb' } : {}"
+          @click="selectPoi(p)"
+          @keydown.enter="selectPoi(p)"
         >
           <div style="font-weight: 700; font-size: 13.5px">{{ p.name }}</div>
           <div style="font-size: 11.5px; color: var(--ink-muted); margin-top: 2px">
-            {{ p.domainLabel }} · {{ p.adname }} · ★ {{ p.rating.toFixed(1) }}
+            {{ p.domainLabel }} · {{ p.adname }}<span v-if="p.rating"> · ★ {{ p.rating.toFixed(1) }}</span>
+            · {{ fmtDist(distance(origin, p)) }}
           </div>
         </div>
       </div>
     </aside>
 
-    <!-- Right Social Panel & 3D Avatars on Map -->
-    <aside
-      v-if="mapMode === 'social'"
-      class="glass-panel-strong"
-      style="position: absolute; top: 70px; right: 14px; width: 320px; max-height: calc(100% - 84px); overflow-y: auto; z-index: 25; padding: 16px; display: flex; flex-direction: column; gap: 12px"
-    >
+    <!-- 社交模式右栏 -->
+    <aside v-if="mapMode === 'social'" class="glass-panel-strong cm-map-right">
       <div style="display: flex; justify-content: space-between; align-items: center">
-        <strong style="font-size: 14.5px">{{ city }} 实时活动与 3D 伙伴</strong>
-        <button type="button" class="glass-btn-primary" style="padding: 5px 10px; font-size: 12px" @click="emit('openCreateActivity')">
-          + 发起活动
-        </button>
+        <strong style="font-size: 14.5px">{{ city }}最近的局</strong>
+        <button type="button" class="glass-btn-primary" style="padding: 5px 10px; font-size: 12px" @click="emit('openCreateActivity')">我来组一个</button>
       </div>
-
+      <div v-if="!activities.length" class="cm-note-meta">还没人组局。周末想做点什么？起个头试试。</div>
       <div
         v-for="act in activities"
         :key="act.id"
@@ -220,20 +554,37 @@ onUnmounted(() => {
       >
         <div style="display: flex; justify-content: space-between; align-items: center">
           <span class="glass-tag blue">{{ act.category }}</span>
-          <span style="font-size: 11.5px; color: var(--accent-emerald); font-weight: 700">
-            {{ act.memberCount }}/{{ act.capacity }}人
-          </span>
+          <span style="font-size: 11.5px; color: var(--accent-emerald); font-weight: 700">还差 {{ Math.max(0, act.capacity - act.memberCount) }} 人</span>
         </div>
         <div style="font-weight: 700; font-size: 13px; margin-top: 4px">{{ act.title }}</div>
-        <div style="font-size: 11.5px; color: var(--ink-muted)">{{ act.placeName }}</div>
+        <div style="font-size: 11.5px; color: var(--ink-muted)">{{ act.placeName }} · {{ act.startTime }}</div>
       </div>
     </aside>
 
-    <!-- 3D IP Avatar Markers Floating on Map in Social Mode -->
-    <div
-      v-if="mapMode === 'social'"
-      style="position: absolute; inset: 0; pointer-events: none; z-index: 15"
-    >
+    <!-- 数据模式右栏：区域分析 -->
+    <aside v-if="mapMode === 'data'" class="glass-panel-strong cm-map-right">
+      <strong style="font-size: 14.5px">“{{ searchQuery }}”在{{ city }}扎堆的地方</strong>
+      <div class="cm-note-meta">热力 = 真实打卡（权重最高）+ 活动地点 + 公开位置的用户 + 当前搜索结果</div>
+      <div v-for="d in districtStats" :key="d.name" style="display: flex; flex-direction: column; gap: 4px">
+        <div style="display: flex; justify-content: space-between; font-size: 12.5px">
+          <span>{{ d.name }}</span>
+          <span class="cm-note-meta">{{ d.n }} 家 · 均分 {{ d.avg.toFixed(1) }}</span>
+        </div>
+        <div style="height: 6px; border-radius: 6px; background: rgba(148,163,184,.25)">
+          <div :style="{ width: `${(d.n / maxStat) * 100}%`, height: '100%', borderRadius: '6px', background: 'linear-gradient(90deg,#60a5fa,#ec4899)' }" />
+        </div>
+      </div>
+      <div v-if="districtStats.length" style="font-size: 12.5px; color: var(--ink-secondary); line-height: 1.6">
+        {{ districtStats[0].name }}最集中，想多逛几家可以从那儿开始；
+        <template v-if="districtStats.length > 1">
+          要清静点，{{ [...districtStats].sort((a, b) => a.n - b.n)[0].name }}的店少，但{{ [...districtStats].sort((a, b) => b.avg - a.avg)[0].name }}评分最高。
+        </template>
+      </div>
+      <div class="cm-note-meta">打卡笔记 {{ checkins.length }} 条 · 活动 {{ activities.length }} 个</div>
+    </aside>
+
+    <!-- 社交模式：地图上的形象 -->
+    <div v-if="mapMode === 'social'" style="position: absolute; inset: 0; pointer-events: none; z-index: 15">
       <div
         v-for="(u, idx) in mapUsers.slice(0, 6)"
         :key="u.userId"
@@ -249,13 +600,13 @@ onUnmounted(() => {
           gap: '4px',
           cursor: 'pointer',
         }"
-        @click="amapInstance?.setCenter([u.lng, u.lat])"
+        @click="map?.setCenter([u.lng, u.lat])"
       >
         <div style="border-radius: 50%; padding: 3px; background: rgba(255,255,255,0.92); border: 2px solid #2563eb; box-shadow: 0 8px 24px rgba(37,99,235,0.28)">
           <AnimeAvatar :config="u.avatarConfig" :size="48" />
         </div>
         <span style="background: rgba(15,23,42,0.82); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px">
-          {{ u.nickname.split('·')[0].trim() }}
+          {{ shortName(u.nickname) }}
         </span>
       </div>
     </div>

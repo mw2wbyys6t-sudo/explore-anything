@@ -68,6 +68,14 @@ export const v1Api = {
     }),
 
   // Places
+  getWeather: (city: string) =>
+    v1Fetch<{ weather: { city?: string; weather?: string; temperature?: string | number; winddirection?: string; windpower?: string; humidity?: string } | null; summary: string }>(
+      `/api/v1/places/weather?city=${encodeURIComponent(city)}`
+    ),
+  nearbyPlaces: (lng: number, lat: number, keywords: string, city: string, radius = 1500) =>
+    v1Fetch<{ places: UnifiedPoi[]; summary: string }>(
+      `/api/v1/places/nearby?lng=${lng}&lat=${lat}&keywords=${encodeURIComponent(keywords)}&radius=${radius}&city=${encodeURIComponent(city)}`
+    ),
   searchPlaces: (q: string, city: string) =>
     v1Fetch<{ places: UnifiedPoi[]; summary: string }>(
       `/api/v1/places?q=${encodeURIComponent(q)}&city=${encodeURIComponent(city)}`
@@ -170,6 +178,12 @@ export const v1Api = {
   // Moments
   listPosts: (city?: string) =>
     v1Fetch<{ posts: MomentPostRecord[] }>(`/api/v1/posts${city ? `?city=${encodeURIComponent(city)}` : ''}`),
+  getPulse: (city: string) =>
+    v1Fetch<{
+      city: string;
+      nearbyActive: number;
+      events: Array<{ kind: 'checkin' | 'comment' | 'like'; nickname: string; place: string; at: string }>;
+    }>(`/api/v1/pulse?city=${encodeURIComponent(city)}`),
   createPost: (payload: { content: string; city: string; placeName?: string; lng?: number; lat?: number }) =>
     v1Fetch<{ post: MomentPostRecord }>('/api/v1/posts', {
       method: 'POST',
