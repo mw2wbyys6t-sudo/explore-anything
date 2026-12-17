@@ -18,7 +18,7 @@ const props = withDefaults(
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const yaw = ref(0.25);
-const pitch = ref(0.08);
+const pitch = ref(0.06);
 const dragging = ref({ active: false, lastX: 0, lastY: 0 });
 let rafId = 0;
 
@@ -88,21 +88,23 @@ function startRender() {
     t += 0.04;
     const floatY = Math.sin(t) * 3 * s;
 
-    const bgGrad = ctx.createRadialGradient(cx, cy - 20 * s, 10, cx, cy, w * 0.75);
+    // 3D Stage Background
+    const bgGrad = ctx.createRadialGradient(cx, cy - 20 * s, 10, cx, cy, w * 0.78);
     bgGrad.addColorStop(0, '#ffffff');
     bgGrad.addColorStop(0.55, c.bgColor);
-    bgGrad.addColorStop(1, shadeHex(c.bgColor, -14));
+    bgGrad.addColorStop(1, shadeHex(c.bgColor, -15));
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
+    // 3D Turntable Pedestal Shadow
     const pedY = cy + 98 * s;
     ctx.beginPath();
-    ctx.ellipse(cx, pedY, 54 * s, 14 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, pedY, 56 * s, 14 * s, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
     ctx.fill();
     ctx.beginPath();
     ctx.ellipse(cx, pedY - 4 * s, 46 * s, 10 * s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
     ctx.fill();
 
     const sinY = Math.sin(currentYaw);
@@ -112,7 +114,7 @@ function startRender() {
 
     const draw3DSphere = (x: number, y: number, rx: number, ry: number, baseColor: string, hl = -0.3) => {
       const g = ctx.createRadialGradient(x + rx * hl, y - ry * 0.35, rx * 0.12, x, y, Math.max(rx, ry) * 1.15);
-      g.addColorStop(0, shadeHex(baseColor, 18));
+      g.addColorStop(0, shadeHex(baseColor, 20));
       g.addColorStop(0.65, baseColor);
       g.addColorStop(1, shadeHex(baseColor, -24));
       ctx.beginPath();
@@ -124,7 +126,7 @@ function startRender() {
     const draw3DCapsule = (x: number, y: number, wRect: number, hRect: number, r: number, color: string) => {
       const g = ctx.createLinearGradient(x - wRect / 2, y, x + wRect / 2, y);
       g.addColorStop(0, shadeHex(color, -18));
-      g.addColorStop(0.38, shadeHex(color, 14));
+      g.addColorStop(0.38, shadeHex(color, 15));
       g.addColorStop(1, shadeHex(color, -22));
       ctx.beginPath();
       ctx.roundRect(x - wRect / 2, y, wRect, hRect, r);
@@ -154,52 +156,123 @@ function startRender() {
       ctx.fill();
     }
 
+    // 3D Torso
     draw3DCapsule(cx, bodyY + 10 * s, shoulderW, 44 * s, 14 * s, c.topColor);
+
+    // Top details
+    if (!isBackView) {
+      if (c.top === 'sailor') {
+        ctx.beginPath();
+        ctx.moveTo(cx + faceTurn * 0.4 - 14 * s, bodyY + 12 * s);
+        ctx.lineTo(cx + faceTurn * 0.4, bodyY + 26 * s);
+        ctx.lineTo(cx + faceTurn * 0.4 + 14 * s, bodyY + 12 * s);
+        ctx.closePath();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+      } else if (c.top === 'hoodie') {
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = 2 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx + faceTurn * 0.4 - 6 * s, bodyY + 14 * s);
+        ctx.lineTo(cx + faceTurn * 0.4 - 6 * s, bodyY + 25 * s);
+        ctx.moveTo(cx + faceTurn * 0.4 + 6 * s, bodyY + 14 * s);
+        ctx.lineTo(cx + faceTurn * 0.4 + 6 * s, bodyY + 25 * s);
+        ctx.stroke();
+      } else if (c.top === 'shirt') {
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx + faceTurn * 0.4 - 9 * s, bodyY + 11 * s);
+        ctx.lineTo(cx + faceTurn * 0.4, bodyY + 20 * s);
+        ctx.lineTo(cx + faceTurn * 0.4 + 9 * s, bodyY + 11 * s);
+        ctx.stroke();
+      }
+    }
+
+    // Coat
+    const coatColor = c.coat === 'trench' ? '#D6B88D' : c.coat === 'denim_jacket' ? '#1E40AF' : '#64748B';
+    if (c.coat !== 'none') {
+      draw3DCapsule(cx - shoulderW * 0.36, bodyY + 12 * s, 12 * s, 44 * s, 5 * s, coatColor);
+      draw3DCapsule(cx + shoulderW * 0.36, bodyY + 12 * s, 12 * s, 44 * s, 5 * s, coatColor);
+    }
+
+    // Arms
     const armX = (shoulderW / 2 + 5 * s) * (0.65 + 0.35 * Math.abs(cosY));
-    draw3DCapsule(cx - armX, bodyY + 14 * s, 11 * s, 32 * s, 5 * s, c.coat === 'none' ? c.topColor : '#D6B88D');
-    draw3DCapsule(cx + armX, bodyY + 14 * s, 11 * s, 32 * s, 5 * s, c.coat === 'none' ? c.topColor : '#D6B88D');
+    const armColor = c.coat !== 'none' ? coatColor : c.topColor;
+    draw3DCapsule(cx - armX, bodyY + 14 * s, 11 * s, 32 * s, 5 * s, armColor);
+    draw3DCapsule(cx + armX, bodyY + 14 * s, 11 * s, 32 * s, 5 * s, armColor);
     draw3DSphere(cx - armX, bodyY + 47 * s, 5.5 * s, 5.5 * s, c.skinTone);
     draw3DSphere(cx + armX, bodyY + 47 * s, 5.5 * s, 5.5 * s, c.skinTone);
     draw3DCapsule(cx, bodyY - 2 * s, 13 * s, 16 * s, 6 * s, c.skinTone);
 
+    // Bag strap
+    if (c.bag === 'crossbody' || c.bag === 'camera_bag') {
+      ctx.strokeStyle = c.bag === 'camera_bag' ? '#78350F' : '#334155';
+      ctx.lineWidth = 3.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(cx - 14 * s, bodyY + 11 * s);
+      ctx.lineTo(cx + 16 * s, bodyY + 46 * s);
+      ctx.stroke();
+    }
+
     const headY = bodyY - 32 * s + pitch.value * 14 * s;
     const headRx = (c.faceShape === 'round' ? 35 : c.faceShape === 'sharp' ? 30 : 32) * s;
     const headRy = 33 * s;
+    const effectiveBackHair =
+      c.hat === 'cap' && (c.backHair === 'ponytail' || c.backHair === 'twin_tails') ? 'bob' : c.backHair;
 
-    if (c.backHair === 'long_straight' || c.backHair === 'bob') {
+    // Back Hair
+    if (effectiveBackHair === 'long_straight' || effectiveBackHair === 'bob') {
       draw3DSphere(
         cx - faceTurn * 0.25,
-        headY + (c.backHair === 'long_straight' ? 22 : 10) * s,
+        headY + (effectiveBackHair === 'long_straight' ? 22 : 10) * s,
         headRx + 5 * s,
-        c.backHair === 'long_straight' ? 46 * s : 32 * s,
+        effectiveBackHair === 'long_straight' ? 46 * s : 32 * s,
         c.hairColor
       );
-    } else if (c.backHair === 'twin_tails') {
+    } else if (effectiveBackHair === 'twin_tails') {
       draw3DSphere(cx - headRx - 6 * s, headY + 14 * s, 11 * s, 26 * s, c.hairColor);
       draw3DSphere(cx + headRx + 6 * s, headY + 14 * s, 11 * s, 26 * s, c.hairColor);
-    } else if (c.backHair === 'ponytail') {
+    } else if (effectiveBackHair === 'ponytail') {
       draw3DSphere(cx - faceTurn * 1.1, headY + 8 * s, 14 * s, 26 * s, c.hairColor);
     }
 
+    // 3D Head
     draw3DSphere(cx, headY, headRx, headRy, c.skinTone, -0.35 + sinY * 0.2);
     draw3DSphere(cx - headRx * 0.96, headY + 4 * s, 5.5 * s, 6.5 * s, c.skinTone);
     draw3DSphere(cx + headRx * 0.96, headY + 4 * s, 5.5 * s, 6.5 * s, c.skinTone);
-    draw3DSphere(cx, headY - 11 * s, headRx + 2 * s, 26 * s, c.hairColor, -0.3);
 
+    // Earrings
+    if (c.earrings !== 'none') {
+      ctx.fillStyle = c.earrings === 'hoop' ? '#FBBF24' : '#E2E8F0';
+      ctx.beginPath();
+      ctx.arc(cx - headRx * 0.98, headY + 10 * s, 2.5 * s, 0, Math.PI * 2);
+      ctx.arc(cx + headRx * 0.98, headY + 10 * s, 2.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hair Crown
+    draw3DSphere(cx, headY - 12 * s, headRx + 2 * s, 25 * s, c.hairColor, -0.3);
+
+    // Front Face Features
     if (!isBackView) {
       const fx = cx + faceTurn;
       const eyeSpread = 12 * s * Math.max(0.35, cosY);
 
+      // Blush
       ctx.fillStyle = 'rgba(251, 113, 133, 0.32)';
       ctx.beginPath();
       ctx.ellipse(fx - eyeSpread - 3 * s, headY + 10 * s, 5 * s, 2.5 * s, 0, 0, Math.PI * 2);
       ctx.ellipse(fx + eyeSpread + 3 * s, headY + 10 * s, 5 * s, 2.5 * s, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Eyes
       for (const ex of [fx - eyeSpread, fx + eyeSpread]) {
+        const ew = 4.8 * s * Math.max(0.45, cosY);
+        const eh = c.eyes === 'calm' ? 4.2 * s : 6 * s;
         ctx.beginPath();
-        ctx.ellipse(ex, headY + 2 * s, 4.8 * s * Math.max(0.45, cosY), 6 * s, 0, 0, Math.PI * 2);
-        ctx.fillStyle = '#1E293B';
+        ctx.ellipse(ex, headY + 2 * s, ew, eh, 0, 0, Math.PI * 2);
+        ctx.fillStyle = c.eyes === 'cat' ? '#312E81' : '#1E293B';
         ctx.fill();
         ctx.beginPath();
         ctx.arc(ex - 1.3 * s, headY, 1.8 * s, 0, Math.PI * 2);
@@ -207,6 +280,17 @@ function startRender() {
         ctx.fill();
       }
 
+      // Eyebrows
+      ctx.strokeStyle = c.hairColor;
+      ctx.lineWidth = 1.8 * s;
+      ctx.beginPath();
+      ctx.moveTo(fx - eyeSpread - 5 * s, headY - 8 * s);
+      ctx.lineTo(fx - eyeSpread + 5 * s, headY - (c.eyebrows === 'arch' ? 10 : 8) * s);
+      ctx.moveTo(fx + eyeSpread - 5 * s, headY - (c.eyebrows === 'arch' ? 10 : 8) * s);
+      ctx.lineTo(fx + eyeSpread + 5 * s, headY - 8 * s);
+      ctx.stroke();
+
+      // Mouth
       ctx.strokeStyle = '#9F1239';
       ctx.lineWidth = 2 * s;
       ctx.lineCap = 'round';
@@ -215,32 +299,69 @@ function startRender() {
         ctx.moveTo(fx - 5 * s, headY + 15 * s);
         ctx.quadraticCurveTo(fx - 2.5 * s, headY + 18 * s, fx, headY + 15 * s);
         ctx.quadraticCurveTo(fx + 2.5 * s, headY + 18 * s, fx + 5 * s, headY + 15 * s);
+      } else if (c.mouth === 'cool') {
+        ctx.moveTo(fx - 4 * s, headY + 16 * s);
+        ctx.lineTo(fx + 4 * s, headY + 15 * s);
       } else {
         ctx.moveTo(fx - 5 * s, headY + 15 * s);
         ctx.quadraticCurveTo(fx, headY + 19 * s, fx + 5 * s, headY + 15 * s);
       }
       ctx.stroke();
 
-      if (c.glasses !== 'none') {
+      // Front Hair Bangs
+      if (c.frontHair === 'curtain') {
+        draw3DSphere(fx - 16 * s, headY - 8 * s, 10 * s, 16 * s, c.hairColor);
+        draw3DSphere(fx + 16 * s, headY - 8 * s, 10 * s, 16 * s, c.hairColor);
+      } else if (c.frontHair === 'side_part') {
+        draw3DSphere(fx - 8 * s, headY - 14 * s, 20 * s, 10 * s, c.hairColor);
+      } else {
+        draw3DSphere(fx, headY - 15 * s, 24 * s, 9 * s, c.hairColor);
+      }
+
+      // Glasses
+      if (c.glasses === 'round' || c.glasses === 'square') {
         ctx.strokeStyle = '#0F172A';
         ctx.lineWidth = 1.8 * s;
         ctx.beginPath();
-        ctx.arc(fx - eyeSpread, headY + 2 * s, 7.5 * s, 0, Math.PI * 2);
-        ctx.moveTo(fx - eyeSpread + 7.5 * s, headY + 2 * s);
-        ctx.lineTo(fx + eyeSpread - 7.5 * s, headY + 2 * s);
-        ctx.moveTo(fx + eyeSpread + 7.5 * s, headY + 2 * s);
-        ctx.arc(fx + eyeSpread, headY + 2 * s, 7.5 * s, 0, Math.PI * 2);
+        if (c.glasses === 'round') {
+          ctx.arc(fx - eyeSpread, headY + 2 * s, 7.5 * s, 0, Math.PI * 2);
+          ctx.moveTo(fx - eyeSpread + 7.5 * s, headY + 2 * s);
+          ctx.lineTo(fx + eyeSpread - 7.5 * s, headY + 2 * s);
+          ctx.moveTo(fx + eyeSpread + 7.5 * s, headY + 2 * s);
+          ctx.arc(fx + eyeSpread, headY + 2 * s, 7.5 * s, 0, Math.PI * 2);
+        } else {
+          ctx.rect(fx - eyeSpread - 7 * s, headY - 4 * s, 14 * s, 11 * s);
+          ctx.rect(fx + eyeSpread - 7 * s, headY - 4 * s, 14 * s, 11 * s);
+          ctx.moveTo(fx - eyeSpread + 7 * s, headY + 1 * s);
+          ctx.lineTo(fx + eyeSpread - 7 * s, headY + 1 * s);
+        }
         ctx.stroke();
+      } else if (c.glasses === 'sunglasses') {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(fx - eyeSpread - 8 * s, headY - 4 * s, 16 * s, 11 * s);
+        ctx.fillRect(fx + eyeSpread - 8 * s, headY - 4 * s, 16 * s, 11 * s);
       }
     }
 
+    // Hat
     if (c.hat === 'beret') draw3DSphere(cx + faceTurn * 0.3, headY - 26 * s, 32 * s, 12 * s, '#BE185D');
     else if (c.hat === 'cap') draw3DSphere(cx, headY - 23 * s, 31 * s, 14 * s, '#1D4ED8');
     else if (c.hat === 'beanie') draw3DSphere(cx, headY - 24 * s, 30 * s, 15 * s, '#D97706');
 
-    if (c.accessory === 'camera' && !isBackView) {
+    // Accessories
+    if (c.accessory === 'headphones') {
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 4 * s;
+      ctx.beginPath();
+      ctx.arc(cx, headY - 4 * s, headRx + 4 * s, Math.PI, 0);
+      ctx.stroke();
+      draw3DSphere(cx - headRx - 3 * s, headY + 2 * s, 5 * s, 9 * s, '#0F172A');
+      draw3DSphere(cx + headRx + 3 * s, headY + 2 * s, 5 * s, 9 * s, '#0F172A');
+    } else if (c.accessory === 'camera' && !isBackView) {
       draw3DCapsule(cx + faceTurn * 0.4, bodyY + 26 * s, 18 * s, 12 * s, 3 * s, '#1E293B');
       draw3DSphere(cx + faceTurn * 0.4, bodyY + 32 * s, 4 * s, 4 * s, '#94A3B8');
+    } else if (c.accessory === 'scarf') {
+      draw3DCapsule(cx, bodyY + 7 * s, 30 * s, 10 * s, 5 * s, '#E11D48');
     }
 
     ctx.restore();
