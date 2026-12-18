@@ -10,52 +10,45 @@ const props = withDefaults(
   { size: 48 }
 );
 
-const c = computed<AvatarConfig>(() => ({
-  bodyType: 'standard',
-  faceShape: 'oval',
-  skinTone: '#FDE2D2',
-  eyes: 'sparkle',
-  eyebrows: 'natural',
-  mouth: 'smile',
-  frontHair: 'bangs',
-  backHair: 'bob',
-  hairColor: '#2B2D42',
-  top: 'hoodie',
-  topColor: '#2563EB',
-  bottom: 'jeans',
-  coat: 'none',
-  shoes: 'sneakers',
-  hat: 'none',
-  glasses: 'none',
-  earrings: 'none',
-  bag: 'crossbody',
-  accessory: 'camera',
-  bgColor: '#DBEAFE',
-  ...(props.config || {}),
-}));
+const AVATAR_POOL = [
+  '/avatars/avatar-1.jpg',
+  '/avatars/avatar-2.jpg',
+  '/avatars/avatar-3.jpg',
+  '/avatars/avatar-4.jpg',
+  '/avatars/avatar-5.jpg',
+  '/avatars/avatar-6.jpg',
+];
+
+const avatarSrc = computed(() => {
+  const cfg = props.config;
+  if (!cfg) return AVATAR_POOL[0];
+  if (cfg.vrmModel === 'vroid_c') return AVATAR_POOL[1];
+  if (cfg.vrmModel === 'vroid_b') return AVATAR_POOL[2];
+  const seed = `${cfg.hairColor || ''}|${cfg.topColor || ''}|${cfg.bgColor || ''}|${cfg.frontHair || ''}|${cfg.glasses || ''}`;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_POOL[hash % AVATAR_POOL.length];
+});
 </script>
 
 <template>
-  <svg
+  <img
+    :src="avatarSrc"
+    alt="用户头像"
     :width="size"
     :height="size"
-    viewBox="0 0 160 160"
-    xmlns="http://www.w3.org/2000/svg"
-    style="border-radius: 50%; display: block; flex-shrink: 0"
-  >
-    <rect width="160" height="160" :fill="c.bgColor" />
-    <circle cx="80" cy="82" r="64" fill="#FFFFFF" fill-opacity="0.35" />
-    <ellipse cx="80" cy="64" rx="35" ry="32" :fill="c.hairColor" />
-    <path d="M55 118 C55 106, 105 106, 105 118 L109 160 L51 160 Z" :fill="c.topColor" />
-    <rect x="73" y="96" width="14" height="18" rx="6" :fill="c.skinTone" />
-    <path d="M53 68 C53 42, 107 42, 107 68 C107 90, 96 104, 80 104 C64 104, 53 90, 53 68 Z" :fill="c.skinTone" />
-    <ellipse cx="62" cy="84" rx="5" ry="2.5" fill="#FB7185" fill-opacity="0.35" />
-    <ellipse cx="98" cy="84" rx="5" ry="2.5" fill="#FB7185" fill-opacity="0.35" />
-    <ellipse cx="67" cy="75" rx="5" ry="6" fill="#1E293B" />
-    <ellipse cx="93" cy="75" rx="5" ry="6" fill="#1E293B" />
-    <circle cx="65.5" cy="73" r="1.8" fill="#FFFFFF" />
-    <circle cx="91.5" cy="73" r="1.8" fill="#FFFFFF" />
-    <path d="M74 90 Q80 95 86 90" stroke="#9F1239" stroke-width="2" fill="none" stroke-linecap="round" />
-    <path d="M46 65 C46 34, 114 34, 114 65 C106 54, 96 50, 80 50 C64 50, 54 54, 46 65 Z" :fill="c.hairColor" />
-  </svg>
+    style="
+      border-radius: 50%;
+      display: block;
+      flex-shrink: 0;
+      object-fit: cover;
+      object-position: center 20%;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+      background: #e2e8f0;
+    "
+    :style="{ width: `${size}px`, height: `${size}px` }"
+  />
 </template>
