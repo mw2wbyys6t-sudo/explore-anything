@@ -16,6 +16,9 @@ const props = withDefaults(
     speaking?: boolean;
     cameraView?: 'bust' | 'full';
     customVersion?: number;
+    action?: 'idle' | 'walk' | 'wave' | 'point' | 'cheer';
+    facing?: 'front' | 'left' | 'right';
+    transparent?: boolean;
   }>(),
   {
     size: 280,
@@ -24,6 +27,9 @@ const props = withDefaults(
     speaking: false,
     cameraView: 'bust',
     customVersion: 0,
+    action: 'idle',
+    facing: 'front',
+    transparent: false,
   }
 );
 
@@ -185,35 +191,111 @@ function applyNaturalPose(vrm: VRM, t: number) {
   const h = vrm.humanoid;
   if (!h) return;
 
+  const hips = h.getNormalizedBoneNode('hips');
   const leftUpper = h.getNormalizedBoneNode('leftUpperArm');
   const rightUpper = h.getNormalizedBoneNode('rightUpperArm');
   const leftLower = h.getNormalizedBoneNode('leftLowerArm');
   const rightLower = h.getNormalizedBoneNode('rightLowerArm');
+  const leftUpperLeg = h.getNormalizedBoneNode('leftUpperLeg');
+  const rightUpperLeg = h.getNormalizedBoneNode('rightUpperLeg');
+  const leftLowerLeg = h.getNormalizedBoneNode('leftLowerLeg');
+  const rightLowerLeg = h.getNormalizedBoneNode('rightLowerLeg');
   const spine = h.getNormalizedBoneNode('spine');
   const chest = h.getNormalizedBoneNode('chest');
   const neck = h.getNormalizedBoneNode('neck');
   const head = h.getNormalizedBoneNode('head');
 
   const breathe = Math.sin(t * 1.8);
+  const act = props.action || 'idle';
 
-  // Relax arms naturally downward at sides (positive Z lowers left arm, negative Z lowers right arm in VRM normalized space)
+  // Facing direction
+  const targetYaw = props.facing === 'right' ? 0.55 : props.facing === 'left' ? -0.55 : 0;
+  vrm.scene.rotation.y += (targetYaw - vrm.scene.rotation.y) * 0.14;
+
+  // Reset legs & hips baseline
+  if (hips) hips.position.y = 0;
+  if (leftUpperLeg) { leftUpperLeg.rotation.x = 0; leftUpperLeg.rotation.z = 0; }
+  if (rightUpperLeg) { rightUpperLeg.rotation.x = 0; rightUpperLeg.rotation.z = 0; }
+  if (leftLowerLeg) leftLowerLeg.rotation.x = 0;
+  if (rightLowerLeg) rightLowerLeg.rotation.x = 0;
+
+  if (act === 'walk') {
+    const stride = Math.sin(t * 7.2);
+    if (hips) hips.position.y = Math.abs(stride) * 0.035;
+    if (leftUpperLeg) leftUpperLeg.rotation.x = stride * 0.48;
+    if (rightUpperLeg) rightUpperLeg.rotation.x = -stride * 0.48;
+    if (leftLowerLeg) leftLowerLeg.rotation.x = Math.max(0, -stride * 0.45);
+    if (rightLowerLeg) rightLowerLeg.rotation.x = Math.max(0, stride * 0.45);
+
+    if (leftUpper) {
+      leftUpper.rotation.z = 1.18;
+      leftUpper.rotation.x = -stride * 0.36;
+    }
+    if (rightUpper) {
+      rightUpper.rotation.z = -1.18;
+      rightUpper.rotation.x = stride * 0.36;
+    }
+    if (leftLower) { leftLower.rotation.y = 0.22; leftLower.rotation.z = 0.08; }
+    if (rightLower) { rightLower.rotation.y = -0.22; rightLower.rotation.z = -0.08; }
+    if (spine) { spine.rotation.y = stride * 0.07; spine.rotation.x = 0.04; }
+    if (head) {
+      head.rotation.z = Math.sin(t * 3.6) * 0.035;
+      head.rotation.x = props.speaking ? Math.sin(t * 5) * 0.04 : 0.02;
+    }
+    return;
+  }
+
+  if (act === 'wave') {
+    if (leftUpper) { leftUpper.rotation.z = 1.22 + breathe * 0.02; leftUpper.rotation.x = 0.06; }
+    if (leftLower) { leftLower.rotation.y = 0.14; leftLower.rotation.z = 0.06; }
+    if (rightUpper) { rightUpper.rotation.z = -0.32; rightUpper.rotation.x = -0.28; }
+    if (rightLower) { rightLower.rotation.z = -0.88 + Math.sin(t * 8.0) * 0.36; rightLower.rotation.y = -0.15; }
+    if (spine) { spine.rotation.y = 0; spine.rotation.x = breathe * 0.018; }
+    if (head) { head.rotation.z = 0.08 + Math.sin(t * 3.2) * 0.04; head.rotation.x = -0.03; }
+    return;
+  }
+
+  if (act === 'point') {
+    if (leftUpper) { leftUpper.rotation.z = 1.22; leftUpper.rotation.x = 0.06; }
+    if (leftLower) { leftLower.rotation.y = 0.16; leftLower.rotation.z = 0.06; }
+    if (rightUpper) { rightUpper.rotation.z = -0.92; rightUpper.rotation.x = -0.95 + Math.sin(t * 3) * 0.04; }
+    if (rightLower) { rightLower.rotation.y = -0.12; rightLower.rotation.z = -0.05; }
+    if (spine) { spine.rotation.y = -0.12; spine.rotation.x = 0.03; }
+    if (head) { head.rotation.y = -0.14; head.rotation.x = 0.02; }
+    return;
+  }
+
+  if (act === 'cheer') {
+    const hop = Math.abs(Math.sin(t * 7.2));
+    if (hips) hips.position.y = hop * 0.045;
+    if (leftUpper) { leftUpper.rotation.z = 0.25 + Math.sin(t * 7.2) * 0.16; leftUpper.rotation.x = -0.42; }
+    if (rightUpper) { rightUpper.rotation.z = -0.25 - Math.sin(t * 7.2) * 0.16; rightUpper.rotation.x = -0.42; }
+    if (leftLower) { leftLower.rotation.z = 0.25; leftLower.rotation.y = 0.1; }
+    if (rightLower) { rightLower.rotation.z = -0.25; rightLower.rotation.y = -0.1; }
+    if (spine) { spine.rotation.y = 0; spine.rotation.x = -0.04; }
+    if (head) { head.rotation.z = Math.sin(t * 6) * 0.06; head.rotation.x = -0.06; }
+    return;
+  }
+
+  // Relaxed idle + speaking-synced gestures
   if (leftUpper) {
     leftUpper.rotation.z = 1.22 + breathe * 0.02;
-    leftUpper.rotation.x = 0.06;
+    leftUpper.rotation.x = props.speaking ? -0.08 + Math.cos(t * 3.2) * 0.05 : 0.06;
   }
   if (rightUpper) {
     rightUpper.rotation.z = -1.22 - breathe * 0.02;
-    rightUpper.rotation.x = props.speaking ? -0.14 + Math.sin(t * 3.8) * 0.06 : 0.06;
+    rightUpper.rotation.x = props.speaking ? -0.18 + Math.sin(t * 4.2) * 0.09 : 0.06;
   }
   if (leftLower) {
     leftLower.rotation.y = 0.14;
     leftLower.rotation.z = 0.06;
   }
   if (rightLower) {
-    rightLower.rotation.y = props.speaking ? -0.28 : -0.14;
+    rightLower.rotation.y = props.speaking ? -0.34 + Math.sin(t * 4.5) * 0.1 : -0.14;
     rightLower.rotation.z = -0.06;
   }
   if (spine) {
+    spine.rotation.y = 0;
     spine.rotation.x = breathe * 0.014;
   }
   if (chest) {
@@ -223,8 +305,9 @@ function applyNaturalPose(vrm: VRM, t: number) {
     neck.rotation.y = Math.sin(t * 0.65) * 0.05;
   }
   if (head) {
-    head.rotation.z = props.speaking ? Math.sin(t * 2.8) * 0.045 : Math.sin(t * 0.9) * 0.03;
-    head.rotation.x = props.speaking ? Math.sin(t * 3.6) * 0.035 : Math.sin(t * 0.7) * 0.018;
+    head.rotation.y = 0;
+    head.rotation.z = props.speaking ? Math.sin(t * 2.8) * 0.05 : Math.sin(t * 0.9) * 0.03;
+    head.rotation.x = props.speaking ? Math.sin(t * 3.6) * 0.04 : Math.sin(t * 0.7) * 0.018;
   }
 }
 
@@ -303,19 +386,21 @@ function initScene() {
 
   applyLightingTheme();
 
-  // Frosted Glass Pedestal (visible in full-body view)
-  const pedestal = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.42, 0.48, 0.05, 40),
-    new THREE.MeshStandardMaterial({
-      color: '#FFFFFF',
-      roughness: 0.25,
-      metalness: 0.08,
-      transparent: true,
-      opacity: 0.72,
-    })
-  );
-  pedestal.position.set(0, -0.025, 0);
-  scene.add(pedestal);
+  // Frosted Glass Pedestal (hidden in transparent map-overlay mode)
+  if (!props.transparent) {
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.48, 0.05, 40),
+      new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        roughness: 0.25,
+        metalness: 0.08,
+        transparent: true,
+        opacity: 0.72,
+      })
+    );
+    pedestal.position.set(0, -0.025, 0);
+    scene.add(pedestal);
+  }
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -416,12 +501,13 @@ defineExpose({
 
 <template>
   <div
-    style="position: relative; display: inline-block; user-select: none; border-radius: 22px; overflow: hidden"
+    style="position: relative; display: inline-block; user-select: none; overflow: hidden"
     :style="{
       width: `${size}px`,
       height: `${Math.round(size * 1.18)}px`,
-      background: stageBackground,
-      boxShadow: '0 18px 42px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255,255,255,0.88)',
+      borderRadius: transparent ? '0' : '22px',
+      background: transparent ? 'transparent' : stageBackground,
+      boxShadow: transparent ? 'none' : '0 18px 42px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255,255,255,0.88)',
       cursor: interactive ? 'grab' : 'default',
     }"
   >

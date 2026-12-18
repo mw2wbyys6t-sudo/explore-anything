@@ -134,8 +134,8 @@ onUnmounted(() => {
     >
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px">
         <div style="display: flex; align-items: center; gap: 10px">
-          <span class="glass-tag rose">3D 语音伙伴</span>
-          <strong style="font-size: 16.5px">栖境实时语音对话 · 多音色播报</strong>
+          <span class="glass-tag rose">栖伴 · 伴游</span>
+          <strong style="font-size: 16.5px">城市 3D 漫游伴侣 · 动作语音实时同步</strong>
         </div>
         <div style="display: flex; gap: 8px; align-items: center">
           <label style="font-size: 12px; color: var(--ink-secondary); display: flex; align-items: center; gap: 5px; cursor: pointer">
@@ -179,7 +179,14 @@ onUnmounted(() => {
           class="glass-panel"
           style="padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px"
         >
-          <Avatar3D :config="avatarConfig" :size="210" camera-view="bust" :auto-rotate="false" :speaking="speaking" />
+          <Avatar3D
+            :config="avatarConfig"
+            :size="210"
+            camera-view="bust"
+            :auto-rotate="false"
+            :speaking="speaking"
+            :action="speaking ? 'wave' : listening ? 'point' : 'idle'"
+          />
           <div style="font-size: 12px; color: var(--ink-secondary); text-align: center">
             {{ speaking ? '正在为你语音播报...' : listening ? '正在认真听你说话...' : '随时可以和我语音对话' }}
           </div>

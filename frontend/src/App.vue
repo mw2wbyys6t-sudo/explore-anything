@@ -120,6 +120,7 @@ async function handleLogout() {
       v-else-if="route === 'explore'"
       :city="city"
       :config="config"
+      :avatar-config="fullUser?.avatarConfig"
       @open-activity="(id) => (activityModalId = id)"
       @open-create-activity="createOpen = true"
     />
@@ -191,7 +192,7 @@ async function handleLogout() {
       class="glass-btn-primary cm-voice-fab"
       @click="voiceOpen = true"
     >
-      🎙️ 3D 语音伙伴
+      ✨ 栖伴 · 伴游
     </button>
 
     <div

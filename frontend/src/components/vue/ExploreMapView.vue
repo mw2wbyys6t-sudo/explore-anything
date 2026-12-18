@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
-import type { ActivityRecord, MomentPostRecord, PublicMapUser, RuntimeConfigInfo, UnifiedPoi } from '../../types';
+import type { ActivityRecord, AvatarConfig, MomentPostRecord, PublicMapUser, RuntimeConfigInfo, UnifiedPoi } from '../../types';
 import { shortName, toast } from '../../utils/human';
+import { getSavedTimbre, speakText, stopSpeaking } from '../../utils/voiceEngine';
 import AnimeAvatar from './AnimeAvatar.vue';
+import Avatar3D from './Avatar3D.vue';
 
 /*
  * 漫游·地图 —— 高德开放平台能力集中展示：
@@ -13,7 +15,7 @@ import AnimeAvatar from './AnimeAvatar.vue';
  *  任一环节失败都会降级：JS 失败 → 用后端数据 + 列表；定位失败 → 城市中心；天气失败 → 隐藏卡片
  */
 
-const props = defineProps<{ city: string; config: RuntimeConfigInfo | null }>();
+const props = defineProps<{ city: string; config: RuntimeConfigInfo | null; avatarConfig?: Partial<AvatarConfig> | null }>();
 const emit = defineEmits<{ (e: 'openActivity', id: number): void; (e: 'openCreateActivity'): void }>();
 
 type Mode = 'explore' | 'social' | 'data';
@@ -364,6 +366,9 @@ function initMap() {
       if (w.AMap.ToolBar) map.addControl(new w.AMap.ToolBar({ position: 'RB', offset: [16, 90] }));
       mapReady.value = true;
       mapFailed.value = false;
+      map.on?.('mapmove', syncCompanionScreen);
+      map.on?.('zoomchange', syncCompanionScreen);
+      syncCompanionScreen();
       try { renderPois(); } catch { /* ignore */ }
       w.AMap.plugin?.(extraPlugins, () => {
         try {
@@ -434,6 +439,164 @@ const activeRoutePoints = computed(() => {
     return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
   }).join(' ');
 });
+
+// ---------------- 栖伴 · 地图 3D 巡游与动作语音同步 ----------------
+const showMapCompanion = ref(true);
+const companionPos = ref<{ lng: number; lat: number }>({ ...(CITY_CENTERS[props.city] ?? CITY_CENTERS['杭州']) });
+const companionAction = ref<'idle' | 'walk' | 'wave' | 'point' | 'cheer'>('idle');
+const companionFacing = ref<'front' | 'left' | 'right'>('front');
+const companionSpeaking = ref(false);
+const companionBubble = ref('嗨，点一个地方，我带你沿路线走过去看看～');
+const walkingRoute = ref(false);
+const amapCompanionPx = ref<{ x: number; y: number } | null>(null);
+let walkRaf = 0;
+
+function syncCompanionScreen() {
+  if (map && mapReady.value) {
+    try {
+      const px = map.lngLatToContainer([companionPos.value.lng, companionPos.value.lat]);
+      if (px && Number.isFinite(px.x) && Number.isFinite(px.y)) {
+        amapCompanionPx.value = { x: px.x, y: px.y };
+        return;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  amapCompanionPx.value = null;
+}
+
+const companionStyle = computed(() => {
+  if (mapReady.value && amapCompanionPx.value) {
+    return {
+      left: `${amapCompanionPx.value.x}px`,
+      top: `${amapCompanionPx.value.y}px`,
+    };
+  }
+  const p = proj(companionPos.value.lng, companionPos.value.lat);
+  return {
+    left: `${(p.x / 1000) * 100}%`,
+    top: `${(p.y / 700) * 100}%`,
+  };
+});
+
+function stopCompanionWalk() {
+  if (walkRaf) cancelAnimationFrame(walkRaf);
+  walkRaf = 0;
+  walkingRoute.value = false;
+  stopSpeaking();
+  companionSpeaking.value = false;
+  companionAction.value = 'idle';
+  companionFacing.value = 'front';
+}
+
+function triggerCompanionAction(act: 'idle' | 'walk' | 'wave' | 'point' | 'cheer', line: string) {
+  if (walkRaf) {
+    cancelAnimationFrame(walkRaf);
+    walkRaf = 0;
+    walkingRoute.value = false;
+  }
+  showMapCompanion.value = true;
+  companionAction.value = act;
+  companionBubble.value = line;
+  speakText(line, getSavedTimbre(), {
+    onStart: () => {
+      companionSpeaking.value = true;
+    },
+    onEnd: () => {
+      companionSpeaking.value = false;
+      if (!walkingRoute.value && act !== 'walk') {
+        companionAction.value = 'idle';
+      }
+    },
+  });
+}
+
+function walkPath(points: Array<[number, number]>, startLine: string, endLine: string, durationMs = 6200) {
+  if (points.length < 2) return;
+  if (walkRaf) cancelAnimationFrame(walkRaf);
+  showMapCompanion.value = true;
+  walkingRoute.value = true;
+  companionAction.value = 'walk';
+  companionBubble.value = startLine;
+  speakText(startLine, getSavedTimbre(), {
+    onStart: () => { companionSpeaking.value = true; },
+    onEnd: () => { companionSpeaking.value = false; },
+  });
+
+  const t0 = performance.now();
+  const step = (now: number) => {
+    const progress = Math.min(1, (now - t0) / durationMs);
+    const exactIdx = progress * (points.length - 1);
+    const i = Math.min(points.length - 2, Math.floor(exactIdx));
+    const frac = exactIdx - i;
+    const [lng1, lat1] = points[i];
+    const [lng2, lat2] = points[i + 1];
+    companionFacing.value = lng2 - lng1 > 0.00005 ? 'right' : lng2 - lng1 < -0.00005 ? 'left' : 'front';
+    companionPos.value = {
+      lng: lng1 + (lng2 - lng1) * frac,
+      lat: lat1 + (lat2 - lat1) * frac,
+    };
+    syncCompanionScreen();
+    if (progress < 1) {
+      walkRaf = requestAnimationFrame(step);
+    } else {
+      walkRaf = 0;
+      walkingRoute.value = false;
+      companionFacing.value = 'front';
+      companionAction.value = 'cheer';
+      companionBubble.value = endLine;
+      speakText(endLine, getSavedTimbre(), {
+        onStart: () => { companionSpeaking.value = true; },
+        onEnd: () => {
+          companionSpeaking.value = false;
+          companionAction.value = 'wave';
+        },
+      });
+    }
+  };
+  walkRaf = requestAnimationFrame(step);
+}
+
+function walkRouteWithCompanion() {
+  const target = selectedPoi.value;
+  if (!target) {
+    strollAround();
+    return;
+  }
+  const r = routes.value.find((x) => x.mode === activeRoute.value) ?? routes.value[0];
+  const pts: Array<[number, number]> =
+    r?.polyline.length && r.polyline.length >= 2
+      ? r.polyline
+      : [
+          [origin.value.lng, origin.value.lat],
+          [(origin.value.lng + target.lng) / 2, (origin.value.lat + target.lat) / 2],
+          [target.lng, target.lat],
+        ];
+  const durText = r ? fmtDur(r.duration) : fmtDist(distance(origin.value, target));
+  walkPath(
+    pts,
+    `出发啦！我带你去${target.name}，大约需要${durText}。`,
+    `到啦！这里就是${target.name}，就在${target.address || target.adname}附近～`
+  );
+}
+
+function strollAround() {
+  const o = origin.value;
+  const rLng = 0.0045;
+  const rLat = 0.0036;
+  const pts: Array<[number, number]> = [];
+  for (let k = 0; k <= 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    pts.push([o.lng + Math.cos(a) * rLng, o.lat + Math.sin(a) * rLat]);
+  }
+  walkPath(
+    pts,
+    `在${props.city}15 分钟生活圈里散步中，看看附近有什么好去处～`,
+    `逛完一圈啦！刚才路过的地方有想进去坐坐的吗？`,
+    6500
+  );
+}
 
 onMounted(async () => {
   initMap();
@@ -661,6 +824,14 @@ onUnmounted(() => {
             <span v-else />
           </button>
           <div style="font-size: 12.5px; color: var(--ink-secondary); line-height: 1.6">{{ routeAdvice() }}</div>
+          <button
+            type="button"
+            class="glass-btn-secondary"
+            style="width: 100%; margin-top: 2px; font-weight: 700; color: #1d4ed8"
+            @click="walkRouteWithCompanion"
+          >
+            {{ walkingRoute ? '🚶 栖伴正在沿路线行走中...' : '🚶 让栖伴沿路线走一遍（动作+语音）' }}
+          </button>
         </template>
       </div>
 
@@ -762,6 +933,93 @@ onUnmounted(() => {
           {{ shortName(u.nickname) }}
         </span>
       </div>
+    </div>
+    <!-- 栖伴 · 地图 3D 实时行走与动作语音同步层 -->
+    <div
+      v-if="showMapCompanion"
+      :style="companionStyle"
+      style="
+        position: absolute;
+        transform: translate(-50%, -86%);
+        z-index: 19;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      "
+    >
+      <div
+        v-if="companionBubble"
+        class="glass-panel"
+        style="
+          max-width: 220px;
+          padding: 6px 11px;
+          font-size: 11.5px;
+          line-height: 1.45;
+          color: #0f172a;
+          font-weight: 600;
+          margin-bottom: -6px;
+          box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+          pointer-events: auto;
+        "
+      >
+        {{ companionBubble }}
+      </div>
+      <div style="pointer-events: auto; position: relative">
+        <Avatar3D
+          :config="avatarConfig"
+          :size="112"
+          camera-view="full"
+          :interactive="false"
+          :transparent="true"
+          :speaking="companionSpeaking"
+          :action="companionAction"
+          :facing="companionFacing"
+        />
+        <div
+          style="
+            width: 54px;
+            height: 12px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(37, 99, 235, 0.35), transparent 70%);
+            margin: -14px auto 0;
+          "
+        />
+      </div>
+    </div>
+
+    <!-- 栖伴动作与语音同步控制条 -->
+    <div
+      class="glass-panel cm-companion-bar"
+      style="
+        position: absolute;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 28;
+        padding: 6px 10px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 999px;
+      "
+    >
+      <span style="font-size: 11.5px; font-weight: 700; color: var(--accent-sapphire); padding: 0 4px">栖伴</span>
+      <button type="button" class="glass-nav-btn" :class="{ active: companionAction === 'walk' }" @click="selectedPoi ? walkRouteWithCompanion() : strollAround()">
+        🚶 巡游
+      </button>
+      <button type="button" class="glass-nav-btn" :class="{ active: companionAction === 'wave' }" @click="triggerCompanionAction('wave', `嗨！我是你的城市栖伴，今天在${city}想去哪儿逛逛？`)">
+        👋 招手
+      </button>
+      <button type="button" class="glass-nav-btn" :class="{ active: companionAction === 'point' }" @click="triggerCompanionAction('point', selectedPoi ? `${selectedPoi.name}就在前面不远处，要看看怎么过去吗？` : '点左侧任意一家店，我指给你看怎么走～')">
+        👉 指路
+      </button>
+      <button type="button" class="glass-nav-btn" :class="{ active: companionAction === 'cheer' }" @click="triggerCompanionAction('cheer', `太棒了！又发现一个${city}的好去处！`)">
+        🎉 欢呼
+      </button>
+      <button v-if="walkingRoute || companionSpeaking" type="button" class="glass-nav-btn" @click="stopCompanionWalk">
+        停下
+      </button>
     </div>
   </div>
 </template>

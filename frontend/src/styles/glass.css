@@ -487,6 +487,7 @@
   .cm-hero { grid-template-columns: 1fr; padding: 20px; }
   .cm-map-side { width: auto; left: 10px; right: 10px; top: auto; bottom: calc(74px + env(safe-area-inset-bottom)); max-height: 43%; padding: 14px; }
   .cm-map-modes { top: 72px !important; max-width: calc(100% - 20px); overflow-x: auto; }
+  .cm-companion-bar { bottom: auto !important; top: 120px !important; max-width: calc(100% - 20px); overflow-x: auto; }
 }
 
 @media (max-width: 720px) {
