@@ -2,7 +2,15 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { ActivityRecord, MomentPostRecord, PartnerRecommendation } from '../../types';
-import { greeting, relativeTime, shortName } from '../../utils/human';
+import {
+  GOAL_LABELS,
+  IDENTITY_LABELS,
+  greeting,
+  intentModalOpen,
+  relativeTime,
+  shortName,
+  userIntent,
+} from '../../utils/human';
 import AnimeAvatar from './AnimeAvatar.vue';
 import type { CityMateRoute } from './CityMateHeader.vue';
 import EmptyState from './EmptyState.vue';
@@ -115,10 +123,27 @@ watch(
           <button type="submit" class="glass-btn-primary">帮我排一排</button>
         </form>
 
-        <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap">
+        <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center">
           <button type="button" class="glass-btn-primary" @click="emit('navigate', 'explore')">看看{{ city }}附近</button>
           <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">找个人一起</button>
-          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'avatar')">捏个自己的形象</button>
+          <button type="button" class="glass-btn-secondary" @click="intentModalOpen = true">
+            {{ userIntent ? `${IDENTITY_LABELS[userIntent.identity]} · 调整需求` : '告诉我你的身份与需求' }}
+          </button>
+        </div>
+        <div
+          v-if="userIntent"
+          style="margin-top: 10px; font-size: 12px; color: var(--ink-muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center"
+        >
+          <span>当前为你优先服务：{{ GOAL_LABELS[userIntent.goal] }}</span>
+          <button
+            v-if="userIntent.identity === 'opc' || userIntent.goal === 'intel'"
+            type="button"
+            class="glass-pill"
+            style="padding: 2px 9px; font-size: 11.5px"
+            @click="emit('navigate', 'intel')"
+          >
+            直达破界情报
+          </button>
         </div>
       </div>
 

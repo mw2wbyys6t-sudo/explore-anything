@@ -15,8 +15,23 @@ import Avatar3D from './Avatar3D.vue';
  *  任一环节失败都会降级：JS 失败 → 用后端数据 + 列表；定位失败 → 城市中心；天气失败 → 隐藏卡片
  */
 
-const props = defineProps<{ city: string; config: RuntimeConfigInfo | null; avatarConfig?: Partial<AvatarConfig> | null }>();
-const emit = defineEmits<{ (e: 'openActivity', id: number): void; (e: 'openCreateActivity'): void }>();
+const props = defineProps<{
+  city: string;
+  config: RuntimeConfigInfo | null;
+  avatarConfig?: Partial<AvatarConfig> | null;
+  focusTarget?: {
+    city: string;
+    placeName?: string;
+    lng?: number;
+    lat?: number;
+    routeStops?: Array<{ name: string; lng: number; lat: number }>;
+  } | null;
+}>();
+const emit = defineEmits<{
+  (e: 'openActivity', id: number): void;
+  (e: 'openCreateActivity'): void;
+  (e: 'consumeFocus'): void;
+}>();
 
 type Mode = 'explore' | 'social' | 'data';
 type RouteMode = 'walking' | 'bicycling' | 'driving' | 'transit';
@@ -659,6 +674,56 @@ function strollAround() {
   );
 }
 
+function applyFocusTarget() {
+  const ft = props.focusTarget;
+  if (!ft) return;
+  if (ft.routeStops && ft.routeStops.length >= 2) {
+    const pts: Array<[number, number]> = ft.routeStops.map((s) => [s.lng, s.lat]);
+    tileCenter.value = { lng: pts[0][0], lat: pts[0][1] };
+    routes.value = [
+      {
+        mode: 'walking',
+        label: '行程串联',
+        distance: 0,
+        duration: 0,
+        polyline: pts,
+      },
+    ];
+    activeRoute.value = 'walking';
+    if (map && mapReady.value) {
+      const AMap = AMapG();
+      if (AMap) {
+        if (routeLine) map.remove(routeLine);
+        routeLine = new AMap.Polyline({ path: pts, strokeColor: '#2563eb', strokeWeight: 6, strokeOpacity: 0.88, showDir: true });
+        map.add(routeLine);
+        map.setFitView([routeLine]);
+      }
+    }
+    walkPath(
+      pts,
+      `已串联 ${ft.routeStops.length} 个行程站点，跟我一起按路线逛一圈吧～`,
+      `全程 ${ft.routeStops.length} 站走完啦，祝你在${ft.city}玩得开心！`,
+      7500
+    );
+  } else if (typeof ft.lng === 'number' && typeof ft.lat === 'number') {
+    tileCenter.value = { lng: ft.lng, lat: ft.lat };
+    map?.setZoomAndCenter(15, [ft.lng, ft.lat]);
+    walkPath(
+      [
+        [origin.value.lng, origin.value.lat],
+        [ft.lng, ft.lat],
+      ],
+      `带你看「${ft.placeName || '目标地点'}」的位置～`,
+      `这里就是「${ft.placeName || '目标地点'}」，可以顺便看看周边好去处。`,
+      3600
+    );
+  } else if (ft.placeName) {
+    searchQuery.value = ft.placeName;
+    void searchKeyword();
+  }
+  emit('consumeFocus');
+}
+
 onMounted(async () => {
   if (mapContainerRef.value) {
     const rect = mapContainerRef.value.getBoundingClientRect();
@@ -672,6 +737,10 @@ onMounted(async () => {
   initMap();
   await Promise.all([searchKeyword(), loadSocial()]);
   if (mapFailed.value) void loadWeather();
+  applyFocusTarget();
+});
+watch(() => props.focusTarget, (ft) => {
+  if (ft) applyFocusTarget();
 });
 watch(
   () => props.config,

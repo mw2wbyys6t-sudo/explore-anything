@@ -8,6 +8,9 @@ import EmptyState from './EmptyState.vue';
 import SkeletonCards from './SkeletonCards.vue';
 
 const props = defineProps<{ city: string }>();
+const emit = defineEmits<{
+  (e: 'openOnMap', loc: { city: string; placeName?: string; lng?: number; lat?: number }): void;
+}>();
 const posts = ref<MomentPostRecord[]>([]);
 const content = ref('');
 const placeName = ref('');
@@ -162,6 +165,14 @@ async function sendComment(post: MomentPostRecord) {
           </button>
           <button type="button" class="glass-pill" :class="{ active: post.favoritedByMe }" style="font-size: 12px" @click="fav(post)">
             {{ post.favoritedByMe ? '已收藏' : '想去' }}
+          </button>
+          <button
+            type="button"
+            class="glass-pill"
+            style="font-size: 12px; color: #1d4ed8"
+            @click="emit('openOnMap', { city: post.city || city, placeName: post.placeName || undefined, lng: post.lng ?? undefined, lat: post.lat ?? undefined })"
+          >
+            在地图上看
           </button>
         </div>
         <div v-if="comments[post.id]" style="display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.5)">

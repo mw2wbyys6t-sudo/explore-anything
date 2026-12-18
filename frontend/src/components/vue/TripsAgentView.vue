@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { AgentChatResponse, TripRecord, TripStopRecord } from '../../types';
+import { userIntent } from '../../utils/human';
 import {
   VOICE_TIMBRES,
   getSavedTimbre,
@@ -20,11 +21,16 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'consumePrompt'): void;
   (e: 'openActivity', id: number): void;
+  (e: 'openTripOnMap', stops: Array<{ name: string; lng: number; lat: number }>, city: string): void;
 }>();
 
-const prompt = ref(
-  props.initialPrompt || `我准备周末去${props.city}玩两天，预算800元，喜欢美食、动漫和摄影，希望行程不要太赶。`
-);
+function buildDefaultPrompt() {
+  const budgetText = userIntent.value?.budget === 'light' ? '300元以内' : userIntent.value?.budget === 'open' ? '1500元' : '800元';
+  const paceText = userIntent.value?.pace === 'deep' ? '想多去几个经典打卡点' : '希望行程不要太赶';
+  return `我准备周末去${props.city}玩两天，预算${budgetText}，喜欢美食、动漫和摄影，${paceText}。`;
+}
+
+const prompt = ref(props.initialPrompt || buildDefaultPrompt());
 const loading = ref(false);
 const agentResult = ref<AgentChatResponse | null>(null);
 const editableStops = ref<TripStopRecord[]>([]);
@@ -194,9 +200,24 @@ watch(
         <div style="padding: 14px; border-radius: 14px; background: rgba(255,255,255,0.62); font-size: 13.5px; line-height: 1.7; white-space: pre-wrap">
           {{ agentResult.reply }}
         </div>
-        <div v-if="editableStops.length" style="display: flex; justify-content: space-between; align-items: center">
+        <div v-if="editableStops.length" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
           <strong style="font-size: 14px">可编辑站点（{{ editableStops.length }} 个）</strong>
-          <button type="button" class="glass-btn-primary" @click="saveTrip">确认保存为我的行程</button>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <button
+              type="button"
+              class="glass-btn-secondary"
+              @click="
+                emit(
+                  'openTripOnMap',
+                  editableStops.map((s) => ({ name: s.name, lng: s.lng, lat: s.lat })),
+                  agentResult?.suggestedTrip?.city || city
+                )
+              "
+            >
+              在地图上串联路线 · 栖伴带路
+            </button>
+            <button type="button" class="glass-btn-primary" @click="saveTrip">确认保存为我的行程</button>
+          </div>
         </div>
         <div class="glass-grid-2">
           <div v-for="(s, idx) in editableStops" :key="idx" class="glass-panel" style="padding: 12px; display: flex; justify-content: space-between; align-items: center">

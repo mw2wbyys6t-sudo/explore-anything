@@ -9,12 +9,21 @@ import ExploreMapView from './components/vue/ExploreMapView.vue';
 import IntelHubView from './components/vue/IntelHubView.vue';
 import LoginPage from './components/vue/LoginPage.vue';
 import MomentsView from './components/vue/MomentsView.vue';
+import OnboardingGuide from './components/vue/OnboardingGuide.vue';
 import PartnersView from './components/vue/PartnersView.vue';
 import ProfileMerchantAdminView from './components/vue/ProfileMerchantAdminView.vue';
 import SocialModals from './components/vue/SocialModals.vue';
 import TripsAgentView from './components/vue/TripsAgentView.vue';
 import VoiceCompanionModal from './components/vue/VoiceCompanionModal.vue';
 import type { RuntimeConfigInfo, UserFullProfile, UserProfile } from './types';
+
+export interface MapFocusTarget {
+  city: string;
+  placeName?: string;
+  lng?: number;
+  lat?: number;
+  routeStops?: Array<{ name: string; lng: number; lat: number }>;
+}
 
 const viewStage = ref<'login' | 'workspace'>('login');
 const route = ref<CityMateRoute>('discover');
@@ -23,6 +32,7 @@ const config = ref<RuntimeConfigInfo | null>(null);
 const fullUser = ref<UserFullProfile | null>(null);
 const unreadNotifs = ref(0);
 const agentPrompt = ref<string | undefined>(undefined);
+const mapFocus = ref<MapFocusTarget | null>(null);
 const activityModalId = ref<number | null>(null);
 const createOpen = ref(false);
 const messagesOpen = ref(false);
@@ -121,6 +131,8 @@ async function handleLogout() {
       :city="city"
       :config="config"
       :avatar-config="fullUser?.avatarConfig"
+      :focus-target="mapFocus"
+      @consume-focus="mapFocus = null"
       @open-activity="(id) => (activityModalId = id)"
       @open-create-activity="createOpen = true"
     />
@@ -130,6 +142,14 @@ async function handleLogout() {
       :city="city"
       @open-chat="messagesOpen = true"
       @require-login="Boolean(fullUser)"
+      @open-on-map="
+        (loc) => {
+          city = loc.city;
+          mapFocus = loc;
+          route = 'explore';
+          notify(`已在高德地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
+        }
+      "
     />
 
     <TripsAgentView
@@ -138,15 +158,35 @@ async function handleLogout() {
       :initial-prompt="agentPrompt"
       @consume-prompt="agentPrompt = undefined"
       @open-activity="(id) => (activityModalId = id)"
+      @open-trip-on-map="
+        (stops, targetCity) => {
+          city = targetCity;
+          mapFocus = { city: targetCity, routeStops: stops };
+          route = 'explore';
+          notify(`已在高德地图串联 ${stops.length} 个行程站点`);
+        }
+      "
     />
 
-    <MomentsView v-else-if="route === 'moments'" :city="city" />
+    <MomentsView
+      v-else-if="route === 'moments'"
+      :city="city"
+      @open-on-map="
+        (loc) => {
+          city = loc.city;
+          mapFocus = loc;
+          route = 'explore';
+          notify(`已在高德地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
+        }
+      "
+    />
 
     <IntelHubView
       v-else-if="route === 'intel'"
       @open-on-map="
         (loc) => {
           city = loc.city;
+          mapFocus = loc;
           route = 'explore';
           notify(`已定位至 ${loc.city} · ${loc.placeName}`);
         }
@@ -165,6 +205,11 @@ async function handleLogout() {
       :user="fullUser"
       @user-updated="(u) => (fullUser = u)"
       @navigate="(r) => (route = r)"
+    />
+
+    <OnboardingGuide
+      @navigate="(r) => (route = r)"
+      @city-change="(c) => (city = c)"
     />
 
     <SocialModals

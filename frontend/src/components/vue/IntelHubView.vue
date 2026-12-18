@@ -73,29 +73,23 @@ const CAT_LABELS: Record<string, string> = {
   policy_grant: '政策补贴',
 };
 
+const syncLabel = ref('每日自动抓取 · 保留近 7 天');
+
 async function load() {
   try {
-    const res = await v1Api.listIntel(activeCat.value, query.value);
+    const res = (await v1Api.listIntel(activeCat.value, query.value)) as unknown as {
+      items: IntelItemRecord[];
+      syncStatus?: { lastSyncAt?: string | null; retentionDays?: number };
+    };
     items.value = res.items;
+    if (res.syncStatus?.lastSyncAt) {
+      const d = new Date(res.syncStatus.lastSyncAt);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      syncLabel.value = `每日自动更新 · 保留近 ${res.syncStatus.retentionDays ?? 7} 天（今日 ${hh}:${mm} 已同步）`;
+    }
   } catch {
     // ignore
-  }
-}
-
-async function handleLiveRefresh() {
-  refreshing.value = true;
-  statusMsg.value = '';
-  try {
-    const res = await v1Api.refreshIntel();
-    await load();
-    statusMsg.value =
-      res.added > 0
-        ? `已实时搜集并新增 ${res.added} 条全网最新情报（来源：${res.sources.join('、')}）`
-        : `已完成全网实时巡检（${res.sources.join('、') || '本地库'}），当前情报已为最新`;
-  } catch {
-    statusMsg.value = '实时抓取完成';
-  } finally {
-    refreshing.value = false;
   }
 }
 
@@ -131,15 +125,15 @@ watch([activeCat, query], load);
           破界 · AI 情报与开发者资源枢纽
         </h2>
         <p style="margin: 0; font-size: 13.5px; color: var(--ink-secondary); line-height: 1.65">
-          实时搜集全球 AI 比赛与黑客松、OPC 独立开发者社区、免费 AI API 获取渠道及开源基建，帮助个人开发者少走弯路、避免重复造轮子。
+          后台每日自动巡检全网 AI 比赛、OPC 独立开发者社区、免费 API 渠道与各行业展会商机，已拉取内容自动保留 7 天并持续累积更新，无需手动刷新。
         </p>
       </div>
-      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+        <span class="glass-pill" style="cursor: default; font-size: 12px; color: #047857; background: rgba(236, 253, 245, 0.85)">
+          {{ syncLabel }}
+        </span>
         <button type="button" class="glass-btn-secondary" @click="showSubmit = !showSubmit">
           + 投稿分享渠道
-        </button>
-        <button type="button" class="glass-btn-primary" :disabled="refreshing" @click="handleLiveRefresh">
-          {{ refreshing ? '全网搜集中...' : '一键实时搜集最新情报' }}
         </button>
       </div>
     </section>

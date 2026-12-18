@@ -8,6 +8,7 @@ const props = defineProps<{ city: string }>();
 const emit = defineEmits<{
   (e: 'openChat', convId?: number): void;
   (e: 'requireLogin'): boolean;
+  (e: 'openOnMap', loc: { city: string; placeName?: string }): void;
 }>();
 
 const filterCity = ref(props.city);
@@ -98,9 +99,18 @@ async function applyPartner(userId: number, name: string) {
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
           <span v-for="tag in p.user.interests" :key="tag" class="glass-tag blue">{{ tag }}</span>
         </div>
-        <button type="button" class="glass-btn-primary" style="margin-top: auto" @click="applyPartner(p.user.id, p.user.displayName)">
-          {{ p.relationStatus === 'requested' ? '已申请 · 发私信' : '申请同行' }}
-        </button>
+        <div style="display: flex; gap: 8px; margin-top: auto">
+          <button type="button" class="glass-btn-primary" style="flex: 1" @click="applyPartner(p.user.id, p.user.displayName)">
+            {{ p.relationStatus === 'requested' ? '已申请 · 发私信' : '申请同行' }}
+          </button>
+          <button
+            type="button"
+            class="glass-btn-secondary"
+            @click="emit('openOnMap', { city: p.user.residentCity || city, placeName: p.user.displayName })"
+          >
+            地图看附近
+          </button>
+        </div>
       </div>
     </div>
   </div>

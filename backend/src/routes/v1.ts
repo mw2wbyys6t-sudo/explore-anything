@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { runCityMateAgent } from '../agent/orchestrator.js';
 import {
   addIntelItem,
+  getIntelSyncStatus,
   listIntelItems,
   refreshLiveIntel,
   type IntelCategory,
@@ -1173,7 +1174,7 @@ export function createV1Router(): Router {
   router.get('/intel', (req, res) => {
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
     const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-    res.json({ items: listIntelItems(category, q) });
+    res.json({ items: listIntelItems(category, q), syncStatus: getIntelSyncStatus() });
   });
 
   router.post('/intel/refresh', async (_req, res) => {

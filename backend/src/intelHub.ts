@@ -587,6 +587,9 @@ export async function refreshLiveIntel(): Promise<{ added: number; sources: stri
     // ignore network failure
   }
 
+  // Retain live-fetched items for 7 days so previously fetched intel stays available across days
+  db.prepare("DELETE FROM ai_intel_items WHERE is_live = 1 AND created_at < datetime('now', '-7 days')").run();
+
   lastSyncAt = new Date().toISOString();
   return { added, sources };
 }
@@ -598,6 +601,7 @@ export function getIntelSyncStatus() {
   return {
     autoSyncEnabled: true,
     intervalHours: 24,
+    retentionDays: 7,
     lastSyncAt,
   };
 }

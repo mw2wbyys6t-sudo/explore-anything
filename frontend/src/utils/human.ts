@@ -61,3 +61,45 @@ export function lsSet(key: string, v: string) {
     // 隐私模式下忽略
   }
 }
+
+export interface UserIntentProfile {
+  identity: 'explorer' | 'opc' | 'merchant' | 'student';
+  goal: 'places' | 'partners' | 'trips' | 'intel';
+  pace: 'relaxed' | 'deep';
+  budget: 'light' | 'comfort' | 'open';
+  city: string;
+}
+
+const INTENT_KEY = 'citymate.intent_profile.v1';
+
+export const IDENTITY_LABELS: Record<UserIntentProfile['identity'], string> = {
+  explorer: '城市探索者 / 微旅行',
+  opc: '独立开发者 / OPC',
+  merchant: '本地主理人 / 商家',
+  student: '高校学生 / 社团',
+};
+
+export const GOAL_LABELS: Record<UserIntentProfile['goal'], string> = {
+  places: '发现好去处与探店',
+  partners: '找同频搭子一起组局',
+  trips: '用高德规划省心路线',
+  intel: '蹲 AI 赛事与跨界机会',
+};
+
+function loadInitialIntent(): UserIntentProfile | null {
+  try {
+    const raw = lsGet(INTENT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as UserIntentProfile;
+  } catch {
+    return null;
+  }
+}
+
+export const userIntent = ref<UserIntentProfile | null>(loadInitialIntent());
+export const intentModalOpen = ref(false);
+
+export function saveUserIntent(profile: UserIntentProfile) {
+  userIntent.value = profile;
+  lsSet(INTENT_KEY, JSON.stringify(profile));
+}
