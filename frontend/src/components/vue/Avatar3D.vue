@@ -187,6 +187,17 @@ async function loadVrmModel() {
   }
 }
 
+function lerpVal(cur: number, target: number, alpha = 0.16) {
+  return cur + (target - cur) * alpha;
+}
+
+function setRot(node: Any, tx: number, ty: number, tz: number, alpha = 0.16) {
+  if (!node) return;
+  node.rotation.x = lerpVal(node.rotation.x, tx, alpha);
+  node.rotation.y = lerpVal(node.rotation.y, ty, alpha);
+  node.rotation.z = lerpVal(node.rotation.z, tz, alpha);
+}
+
 function applyNaturalPose(vrm: VRM, t: number) {
   const h = vrm.humanoid;
   if (!h) return;
@@ -200,6 +211,8 @@ function applyNaturalPose(vrm: VRM, t: number) {
   const rightUpperLeg = h.getNormalizedBoneNode('rightUpperLeg');
   const leftLowerLeg = h.getNormalizedBoneNode('leftLowerLeg');
   const rightLowerLeg = h.getNormalizedBoneNode('rightLowerLeg');
+  const leftFoot = h.getNormalizedBoneNode('leftFoot');
+  const rightFoot = h.getNormalizedBoneNode('rightFoot');
   const spine = h.getNormalizedBoneNode('spine');
   const chest = h.getNormalizedBoneNode('chest');
   const neck = h.getNormalizedBoneNode('neck');
@@ -208,107 +221,96 @@ function applyNaturalPose(vrm: VRM, t: number) {
   const breathe = Math.sin(t * 1.8);
   const act = props.action || 'idle';
 
-  // Facing direction
-  const targetYaw = props.facing === 'right' ? 0.55 : props.facing === 'left' ? -0.55 : 0;
-  vrm.scene.rotation.y += (targetYaw - vrm.scene.rotation.y) * 0.14;
-
-  // Reset legs & hips baseline
-  if (hips) hips.position.y = 0;
-  if (leftUpperLeg) { leftUpperLeg.rotation.x = 0; leftUpperLeg.rotation.z = 0; }
-  if (rightUpperLeg) { rightUpperLeg.rotation.x = 0; rightUpperLeg.rotation.z = 0; }
-  if (leftLowerLeg) leftLowerLeg.rotation.x = 0;
-  if (rightLowerLeg) rightLowerLeg.rotation.x = 0;
+  // Smoothly face direction
+  const targetYaw = props.facing === 'right' ? 0.52 : props.facing === 'left' ? -0.52 : 0;
+  vrm.scene.rotation.y = lerpVal(vrm.scene.rotation.y, targetYaw, 0.14);
 
   if (act === 'walk') {
-    const stride = Math.sin(t * 7.2);
-    if (hips) hips.position.y = Math.abs(stride) * 0.035;
-    if (leftUpperLeg) leftUpperLeg.rotation.x = stride * 0.48;
-    if (rightUpperLeg) rightUpperLeg.rotation.x = -stride * 0.48;
-    if (leftLowerLeg) leftLowerLeg.rotation.x = Math.max(0, -stride * 0.45);
-    if (rightLowerLeg) rightLowerLeg.rotation.x = Math.max(0, stride * 0.45);
+    const stride = Math.sin(t * 6.4);
+    const cosStride = Math.cos(t * 6.4);
+    if (hips) hips.position.y = lerpVal(hips.position.y, Math.abs(stride) * 0.032, 0.25);
+    setRot(hips, 0.02, stride * 0.07, stride * 0.028, 0.2);
 
-    if (leftUpper) {
-      leftUpper.rotation.z = 1.18;
-      leftUpper.rotation.x = -stride * 0.36;
-    }
-    if (rightUpper) {
-      rightUpper.rotation.z = -1.18;
-      rightUpper.rotation.x = stride * 0.36;
-    }
-    if (leftLower) { leftLower.rotation.y = 0.22; leftLower.rotation.z = 0.08; }
-    if (rightLower) { rightLower.rotation.y = -0.22; rightLower.rotation.z = -0.08; }
-    if (spine) { spine.rotation.y = stride * 0.07; spine.rotation.x = 0.04; }
-    if (head) {
-      head.rotation.z = Math.sin(t * 3.6) * 0.035;
-      head.rotation.x = props.speaking ? Math.sin(t * 5) * 0.04 : 0.02;
-    }
+    setRot(leftUpperLeg, stride * 0.44, 0, 0.02, 0.22);
+    setRot(rightUpperLeg, -stride * 0.44, 0, -0.02, 0.22);
+    setRot(leftLowerLeg, Math.max(0.06, -stride * 0.48), 0, 0, 0.22);
+    setRot(rightLowerLeg, Math.max(0.06, stride * 0.48), 0, 0, 0.22);
+    setRot(leftFoot, cosStride * 0.18, 0, 0, 0.2);
+    setRot(rightFoot, -cosStride * 0.18, 0, 0, 0.2);
+
+    setRot(leftUpper, -stride * 0.34, 0, 1.18, 0.2);
+    setRot(rightUpper, stride * 0.34, 0, -1.18, 0.2);
+    setRot(leftLower, -0.32, 0.24, 0.06, 0.2);
+    setRot(rightLower, -0.32, -0.24, -0.06, 0.2);
+
+    setRot(spine, 0.04, -stride * 0.05, 0, 0.18);
+    setRot(chest, 0.02, -stride * 0.06, 0, 0.18);
+    setRot(neck, 0, stride * 0.03, 0, 0.16);
+    setRot(head, props.speaking ? Math.sin(t * 4.5) * 0.04 : 0.02, 0, Math.sin(t * 3.2) * 0.03, 0.16);
     return;
   }
 
+  // Non-walk baseline leg/hip posture (smoothly settle)
+  if (hips) hips.position.y = lerpVal(hips.position.y, act === 'cheer' ? Math.abs(Math.sin(t * 6.8)) * 0.04 : 0, 0.18);
+  setRot(hips, 0, 0, act === 'idle' ? Math.sin(t * 0.75) * 0.022 : 0, 0.12);
+  setRot(leftUpperLeg, 0, 0, 0.02, 0.15);
+  setRot(rightUpperLeg, 0, 0, -0.02, 0.15);
+  setRot(leftLowerLeg, 0, 0, 0, 0.15);
+  setRot(rightLowerLeg, 0, 0, 0, 0.15);
+  setRot(leftFoot, 0, 0, 0, 0.15);
+  setRot(rightFoot, 0, 0, 0, 0.15);
+
   if (act === 'wave') {
-    if (leftUpper) { leftUpper.rotation.z = 1.22 + breathe * 0.02; leftUpper.rotation.x = 0.06; }
-    if (leftLower) { leftLower.rotation.y = 0.14; leftLower.rotation.z = 0.06; }
-    if (rightUpper) { rightUpper.rotation.z = -0.32; rightUpper.rotation.x = -0.28; }
-    if (rightLower) { rightLower.rotation.z = -0.88 + Math.sin(t * 8.0) * 0.36; rightLower.rotation.y = -0.15; }
-    if (spine) { spine.rotation.y = 0; spine.rotation.x = breathe * 0.018; }
-    if (head) { head.rotation.z = 0.08 + Math.sin(t * 3.2) * 0.04; head.rotation.x = -0.03; }
+    setRot(leftUpper, 0.08, 0, 1.2 + breathe * 0.02, 0.16);
+    setRot(leftLower, -0.18, 0.16, 0.05, 0.16);
+    setRot(rightUpper, -0.26, 0, -0.34, 0.18);
+    setRot(rightLower, -0.22, -0.18, -0.84 + Math.sin(t * 7.5) * 0.32, 0.22);
+    setRot(spine, breathe * 0.016, 0.04, -0.03, 0.15);
+    setRot(chest, breathe * 0.015, 0.04, 0, 0.15);
+    setRot(neck, 0, -0.04, 0.03, 0.15);
+    setRot(head, -0.03, -0.04, 0.08 + Math.sin(t * 3.0) * 0.035, 0.15);
     return;
   }
 
   if (act === 'point') {
-    if (leftUpper) { leftUpper.rotation.z = 1.22; leftUpper.rotation.x = 0.06; }
-    if (leftLower) { leftLower.rotation.y = 0.16; leftLower.rotation.z = 0.06; }
-    if (rightUpper) { rightUpper.rotation.z = -0.92; rightUpper.rotation.x = -0.95 + Math.sin(t * 3) * 0.04; }
-    if (rightLower) { rightLower.rotation.y = -0.12; rightLower.rotation.z = -0.05; }
-    if (spine) { spine.rotation.y = -0.12; spine.rotation.x = 0.03; }
-    if (head) { head.rotation.y = -0.14; head.rotation.x = 0.02; }
+    setRot(leftUpper, 0.08, 0, 1.2, 0.16);
+    setRot(leftLower, -0.2, 0.18, 0.05, 0.16);
+    setRot(rightUpper, -0.92 + Math.sin(t * 2.6) * 0.035, 0, -0.9, 0.18);
+    setRot(rightLower, -0.14, -0.12, -0.05, 0.18);
+    setRot(spine, 0.03, -0.1, 0, 0.15);
+    setRot(chest, 0.02, -0.08, 0, 0.15);
+    setRot(neck, 0, -0.08, 0, 0.15);
+    setRot(head, 0.02, -0.12, 0.02, 0.15);
     return;
   }
 
   if (act === 'cheer') {
-    const hop = Math.abs(Math.sin(t * 7.2));
-    if (hips) hips.position.y = hop * 0.045;
-    if (leftUpper) { leftUpper.rotation.z = 0.25 + Math.sin(t * 7.2) * 0.16; leftUpper.rotation.x = -0.42; }
-    if (rightUpper) { rightUpper.rotation.z = -0.25 - Math.sin(t * 7.2) * 0.16; rightUpper.rotation.x = -0.42; }
-    if (leftLower) { leftLower.rotation.z = 0.25; leftLower.rotation.y = 0.1; }
-    if (rightLower) { rightLower.rotation.z = -0.25; rightLower.rotation.y = -0.1; }
-    if (spine) { spine.rotation.y = 0; spine.rotation.x = -0.04; }
-    if (head) { head.rotation.z = Math.sin(t * 6) * 0.06; head.rotation.x = -0.06; }
+    setRot(leftUpper, -0.4, 0, 0.28 + Math.sin(t * 6.8) * 0.14, 0.2);
+    setRot(rightUpper, -0.4, 0, -0.28 - Math.sin(t * 6.8) * 0.14, 0.2);
+    setRot(leftLower, -0.18, 0.1, 0.24, 0.2);
+    setRot(rightLower, -0.18, -0.1, -0.24, 0.2);
+    setRot(spine, -0.03, 0, 0, 0.18);
+    setRot(chest, -0.03, 0, 0, 0.18);
+    setRot(neck, -0.02, 0, 0, 0.16);
+    setRot(head, -0.05, 0, Math.sin(t * 5.6) * 0.055, 0.16);
     return;
   }
 
-  // Relaxed idle + speaking-synced gestures
-  if (leftUpper) {
-    leftUpper.rotation.z = 1.22 + breathe * 0.02;
-    leftUpper.rotation.x = props.speaking ? -0.08 + Math.cos(t * 3.2) * 0.05 : 0.06;
-  }
-  if (rightUpper) {
-    rightUpper.rotation.z = -1.22 - breathe * 0.02;
-    rightUpper.rotation.x = props.speaking ? -0.18 + Math.sin(t * 4.2) * 0.09 : 0.06;
-  }
-  if (leftLower) {
-    leftLower.rotation.y = 0.14;
-    leftLower.rotation.z = 0.06;
-  }
-  if (rightLower) {
-    rightLower.rotation.y = props.speaking ? -0.34 + Math.sin(t * 4.5) * 0.1 : -0.14;
-    rightLower.rotation.z = -0.06;
-  }
-  if (spine) {
-    spine.rotation.y = 0;
-    spine.rotation.x = breathe * 0.014;
-  }
-  if (chest) {
-    chest.rotation.x = breathe * 0.016;
-  }
-  if (neck) {
-    neck.rotation.y = Math.sin(t * 0.65) * 0.05;
-  }
-  if (head) {
-    head.rotation.y = 0;
-    head.rotation.z = props.speaking ? Math.sin(t * 2.8) * 0.05 : Math.sin(t * 0.9) * 0.03;
-    head.rotation.x = props.speaking ? Math.sin(t * 3.6) * 0.04 : Math.sin(t * 0.7) * 0.018;
-  }
+  // Relaxed idle + natural speaking-synced gestures
+  setRot(leftUpper, props.speaking ? -0.08 + Math.cos(t * 3.0) * 0.05 : 0.07, 0, 1.2 + breathe * 0.02, 0.12);
+  setRot(rightUpper, props.speaking ? -0.18 + Math.sin(t * 3.8) * 0.08 : 0.07, 0, -1.2 - breathe * 0.02, 0.12);
+  setRot(leftLower, -0.18, 0.16, 0.05, 0.12);
+  setRot(rightLower, props.speaking ? -0.28 : -0.18, props.speaking ? -0.32 + Math.sin(t * 4.2) * 0.09 : -0.16, -0.05, 0.14);
+  setRot(spine, breathe * 0.014, 0, -Math.sin(t * 0.75) * 0.015, 0.12);
+  setRot(chest, breathe * 0.016, 0, 0, 0.12);
+  setRot(neck, 0, Math.sin(t * 0.65) * 0.045, 0, 0.12);
+  setRot(
+    head,
+    props.speaking ? Math.sin(t * 3.4) * 0.038 : Math.sin(t * 0.7) * 0.018,
+    Math.sin(t * 0.55) * 0.03,
+    props.speaking ? Math.sin(t * 2.6) * 0.045 : Math.sin(t * 0.9) * 0.028,
+    0.12
+  );
 }
 
 function updateExpressions(vrm: VRM, t: number) {
@@ -514,7 +516,7 @@ defineExpose({
     <div ref="containerRef" style="width: 100%; height: 100%" />
 
     <div
-      v-if="loading"
+      v-if="loading && !transparent"
       style="
         position: absolute;
         inset: 0;
@@ -552,7 +554,7 @@ defineExpose({
     </div>
 
     <span
-      v-if="speaking && !loading"
+      v-if="speaking && !loading && !transparent"
       style="
         position: absolute;
         top: 10px;

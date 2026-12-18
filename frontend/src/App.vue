@@ -190,9 +190,15 @@ async function handleLogout() {
     <button
       type="button"
       class="glass-btn-primary cm-voice-fab"
+      style="display: inline-flex; align-items: center; gap: 7px"
       @click="voiceOpen = true"
     >
-      ✨ 栖伴 · 伴游
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" opacity="0.7" />
+        <path d="M12 7v2m0 6v2M7 12h2m6 0h2" />
+        <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+      </svg>
+      <span>栖伴 · 伴游</span>
     </button>
 
     <div

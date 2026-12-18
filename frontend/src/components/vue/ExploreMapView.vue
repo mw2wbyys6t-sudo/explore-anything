@@ -827,10 +827,14 @@ onUnmounted(() => {
           <button
             type="button"
             class="glass-btn-secondary"
-            style="width: 100%; margin-top: 2px; font-weight: 700; color: #1d4ed8"
+            style="width: 100%; margin-top: 2px; font-weight: 700; color: #1d4ed8; display: inline-flex; align-items: center; justify-content: center; gap: 6px"
             @click="walkRouteWithCompanion"
           >
-            {{ walkingRoute ? '🚶 栖伴正在沿路线行走中...' : '🚶 让栖伴沿路线走一遍（动作+语音）' }}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="13" cy="5" r="2" />
+              <path d="M9 21l2.5-6.5L14 17v4M9 11l3-2 3 2.5 3-1" />
+            </svg>
+            <span>{{ walkingRoute ? '栖伴正在沿路线行走中...' : '让栖伴沿路线走一遍（动作+语音）' }}</span>
           </button>
         </template>
       </div>
@@ -968,7 +972,7 @@ onUnmounted(() => {
       <div style="pointer-events: auto; position: relative">
         <Avatar3D
           :config="avatarConfig"
-          :size="112"
+          :size="138"
           camera-view="full"
           :interactive="false"
           :transparent="true"
@@ -978,11 +982,11 @@ onUnmounted(() => {
         />
         <div
           style="
-            width: 54px;
+            width: 58px;
             height: 12px;
             border-radius: 50%;
-            background: radial-gradient(circle, rgba(37, 99, 235, 0.35), transparent 70%);
-            margin: -14px auto 0;
+            background: radial-gradient(ellipse, rgba(15, 23, 42, 0.22) 0%, transparent 72%);
+            margin: -16px auto 0;
           "
         />
       </div>
@@ -997,25 +1001,38 @@ onUnmounted(() => {
         left: 50%;
         transform: translateX(-50%);
         z-index: 28;
-        padding: 6px 10px;
+        padding: 5px 10px;
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 4px;
         border-radius: 999px;
       "
     >
-      <span style="font-size: 11.5px; font-weight: 700; color: var(--accent-sapphire); padding: 0 4px">栖伴</span>
-      <button type="button" class="glass-nav-btn" :class="{ active: companionAction === 'walk' }" @click="selectedPoi ? walkRouteWithCompanion() : strollAround()">
-        🚶 巡游
+      <span style="font-size: 11.5px; font-weight: 700; color: var(--accent-sapphire); padding: 0 6px 0 4px">栖伴</span>
+      <button type="button" class="glass-nav-btn" style="display: inline-flex; align-items: center; gap: 5px" :class="{ active: companionAction === 'walk' }" @click="selectedPoi ? walkRouteWithCompanion() : strollAround()">
+        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="13" cy="5" r="2" />
+          <path d="M9 21l2.5-6.5L14 17v4M9 11l3-2 3 2.5 3-1" />
+        </svg>
+        <span>巡游</span>
       </button>
-      <button type="button" class="glass-nav-btn" :class="{ active: companionAction === 'wave' }" @click="triggerCompanionAction('wave', `嗨！我是你的城市栖伴，今天在${city}想去哪儿逛逛？`)">
-        👋 招手
+      <button type="button" class="glass-nav-btn" style="display: inline-flex; align-items: center; gap: 5px" :class="{ active: companionAction === 'wave' }" @click="triggerCompanionAction('wave', `嗨！我是你的城市栖伴，今天在${city}想去哪儿逛逛？`)">
+        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7 11V6a1.5 1.5 0 0 1 3 0v4m0-2V4.5a1.5 1.5 0 0 1 3 0V10m0-4.5a1.5 1.5 0 0 1 3 0V12m0-4a1.5 1.5 0 0 1 3 0v5.5a6.5 6.5 0 0 1-13 0V11a1.5 1.5 0 0 1 1-1.4z" />
+        </svg>
+        <span>招手</span>
       </button>
-      <button type="button" class="glass-nav-btn" :class="{ active: companionAction === 'point' }" @click="triggerCompanionAction('point', selectedPoi ? `${selectedPoi.name}就在前面不远处，要看看怎么过去吗？` : '点左侧任意一家店，我指给你看怎么走～')">
-        👉 指路
+      <button type="button" class="glass-nav-btn" style="display: inline-flex; align-items: center; gap: 5px" :class="{ active: companionAction === 'point' }" @click="triggerCompanionAction('point', selectedPoi ? `${selectedPoi.name}就在前面不远处，要看看怎么过去吗？` : '点左侧任意一家店，我指给你看怎么走～')">
+        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="3 11 22 2 13 21 11 13 3 11" />
+        </svg>
+        <span>指路</span>
       </button>
-      <button type="button" class="glass-nav-btn" :class="{ active: companionAction === 'cheer' }" @click="triggerCompanionAction('cheer', `太棒了！又发现一个${city}的好去处！`)">
-        🎉 欢呼
+      <button type="button" class="glass-nav-btn" style="display: inline-flex; align-items: center; gap: 5px" :class="{ active: companionAction === 'cheer' }" @click="triggerCompanionAction('cheer', `太棒了！又发现一个${city}的好去处！`)">
+        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3l1.9 4.6L19 9.5l-4.2 3.1L16 18l-4-2.8L8 18l1.2-5.4L5 9.5l5.1-1.9L12 3z" />
+        </svg>
+        <span>欢呼</span>
       </button>
       <button v-if="walkingRoute || companionSpeaking" type="button" class="glass-nav-btn" @click="stopCompanionWalk">
         停下
