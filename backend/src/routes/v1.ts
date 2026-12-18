@@ -9,6 +9,11 @@ import {
 } from '../intelHub.js';
 import { synthesizeNeuralSpeech } from '../voiceTts.js';
 import {
+  clearAgentMemory,
+  getAgentUserMemory,
+  listAgentChatHistory,
+} from '../agent/memoryStore.js';
+import {
   runComprehensiveAnalysis,
   runPersonalizedRecommendations,
 } from '../engines/unifiedRecommendEngine.js';
@@ -1359,6 +1364,22 @@ export function createV1Router(): Router {
     }
     const likesCount = likeCommunityComment(id);
     res.json({ likesCount });
+  });
+
+  // ================== Agent Long-Context Memory & Preferences ==================
+  router.get('/agent/memory', (req, res) => {
+    const uid = req.user?.id ?? 0;
+    res.json({
+      memory: getAgentUserMemory(uid),
+      history: listAgentChatHistory(uid, 24),
+    });
+  });
+
+  router.delete('/agent/memory', (req, res) => {
+    const uid = req.user?.id ?? 0;
+    const clearProfile = req.query.clearProfile === '1';
+    clearAgentMemory(uid, clearProfile);
+    res.json({ ok: true, memory: getAgentUserMemory(uid), history: [] });
   });
 
   return router;

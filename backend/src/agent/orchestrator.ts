@@ -15,6 +15,14 @@ import {
   toolSearchActivities,
   toolSearchPlaces,
 } from './tools.js';
+import {
+  appendAgentChatTurn,
+  learnPreferencesFromMessage,
+  listAgentChatHistory,
+  searchKnowledgeBase,
+  type AgentUserMemory,
+  type KnowledgeHit,
+} from './memoryStore.js';
 
 interface ExtractedNeeds {
   city: string;
@@ -85,9 +93,63 @@ export async function runCityMateAgent(input: {
   userId?: number;
 }): Promise<AgentChatResponse> {
   const userId = input.userId ?? 0;
-  const needs = extractTravelNeeds(input.message, input.city || '杭州');
+  const fallbackCity = input.city || '杭州';
+  const mem = learnPreferencesFromMessage(userId, input.message, fallbackCity);
+  const history = listAgentChatHistory(userId, 20);
+  const needs = extractTravelNeeds(input.message, fallbackCity);
   const traces: AgentToolTrace[] = [];
   const warnings: string[] = [];
+
+  const isMemoryQuery = /记住|记得|我的偏好|我喜欢什么|我讨厌|我习惯/.test(input.message) && !/行程|玩\d*天|路线|规划/.test(input.message);
+  const isTripPlanQuery = /行程|玩.{0,3}[天日]|路线|规划|攻略|两日|三日|一日游|安排/.test(input.message);
+
+  if (isMemoryQuery || !isTripPlanQuery) {
+    const kbHits = searchKnowledgeBase(input.message, needs.city, userId);
+    const weatherRes = await toolGetWeather({ city: needs.city }).catch(() => null);
+    if (weatherRes) {
+      traces.push({ tool: 'get_weather', input: { city: needs.city }, summary: weatherRes.summary, ok: weatherRes.ok });
+    }
+    const poiSearch = await toolSearchPlaces({ keywords: input.message.slice(0, 18), city: needs.city, limit: 4 }).catch(() => null);
+    if (poiSearch) {
+      traces.push({ tool: 'search_places', input: { keywords: input.message.slice(0, 18), city: needs.city }, summary: poiSearch.summary, ok: poiSearch.ok });
+    }
+
+    const answer = await buildKnowledgeMemoryAnswer({
+      message: input.message,
+      city: needs.city,
+      mem,
+      history,
+      kbHits,
+      pois: poiSearch?.data ?? [],
+      weatherSummary: weatherRes?.summary || '',
+      isMemoryQuery,
+    });
+
+    const sourceTags: string[] = [...new Set(kbHits.map((h) => h.sourceType))];
+    if (poiSearch?.data.length) sourceTags.unshift('高德POI');
+    if (mem.favoriteTags.length || mem.customNotes.length) sourceTags.push('长期记忆');
+
+    appendAgentChatTurn(userId, 'user', input.message, needs.city);
+    appendAgentChatTurn(userId, 'assistant', answer, needs.city, sourceTags);
+
+    return {
+      reply: answer,
+      toolTraces: traces,
+      extractedNeeds: {
+        city: needs.city,
+        days: needs.days,
+        budget: needs.budget,
+        interests: mem.favoriteTags.length ? mem.favoriteTags : needs.interests,
+        transport: needs.transport,
+        wantPartners: needs.wantPartners,
+      },
+      matchedActivities: [],
+      matchedPartners: [],
+      warnings,
+      memorySnapshot: mem,
+      knowledgeSources: sourceTags,
+    } as AgentChatResponse;
+  }
 
   // 1. Weather check
   const weatherRes = await toolGetWeather({ city: needs.city });
@@ -275,6 +337,9 @@ export async function runCityMateAgent(input: {
     }
   }
 
+  appendAgentChatTurn(userId, 'user', input.message, needs.city);
+  appendAgentChatTurn(userId, 'assistant', finalReply, needs.city, ['高德POI', '高德路线', '长期记忆']);
+
   return {
     reply: finalReply,
     toolTraces: traces,
@@ -299,7 +364,98 @@ export async function runCityMateAgent(input: {
     matchedActivities,
     matchedPartners,
     warnings,
-  };
+    memorySnapshot: mem,
+    knowledgeSources: ['高德POI', '高德路线', '长期记忆'],
+  } as AgentChatResponse;
+}
+
+async function buildKnowledgeMemoryAnswer(ctx: {
+  message: string;
+  city: string;
+  mem: AgentUserMemory;
+  history: Array<{ role: 'user' | 'assistant'; content: string }>;
+  kbHits: KnowledgeHit[];
+  pois: UnifiedPoi[];
+  weatherSummary: string;
+  isMemoryQuery: boolean;
+}): Promise<string> {
+  const memLines: string[] = [];
+  if (ctx.mem.identity) memLines.push(`身份：${ctx.mem.identity}`);
+  if (ctx.mem.favoriteTags.length) memLines.push(`偏好标签：${ctx.mem.favoriteTags.join('、')}`);
+  if (ctx.mem.dislikedTags.length) memLines.push(`避雷/忌口：${ctx.mem.dislikedTags.join('、')}`);
+  if (ctx.mem.budgetPref) memLines.push(`预算习惯：${ctx.mem.budgetPref}`);
+  if (ctx.mem.pacePref) memLines.push(`节奏习惯：${ctx.mem.pacePref}`);
+  if (ctx.mem.customNotes.length) memLines.push(`特别记住：${ctx.mem.customNotes.join('；')}`);
+
+  const lines: string[] = [];
+  if (ctx.isMemoryQuery) {
+    lines.push('我已经把你的习惯和喜好记在长期记忆里啦：');
+    lines.push(memLines.length ? memLines.map((l) => `• ${l}`).join('\n') : '• 目前刚认识你，多和我聊聊你喜欢的店、预算和忌口，我就会越记越准。');
+    if (ctx.history.length) {
+      lines.push(`\n我们最近已经聊过 ${ctx.history.length} 轮上下文，后续推荐都会自动优先按这些偏好来挑。`);
+    }
+  } else {
+    if (ctx.weatherSummary) lines.push(`先看一眼实况：${ctx.weatherSummary}。`);
+    if (ctx.mem.favoriteTags.length || ctx.mem.customNotes.length) {
+      lines.push(`结合我记住的你的偏好（${[...ctx.mem.favoriteTags.slice(0, 3), ...ctx.mem.customNotes.slice(0, 1)].join(' · ')}），帮你查了知识库和高德实时点位：`);
+    }
+    if (ctx.kbHits.length) {
+      lines.push('\n【知识库与社区参考】');
+      for (const h of ctx.kbHits.slice(0, 4)) {
+        lines.push(`• [${h.sourceType}] ${h.title}：${h.snippet}${h.meta ? `（${h.meta}）` : ''}`);
+      }
+    }
+    if (ctx.pois.length) {
+      lines.push(`\n【${ctx.city}高德实时推荐点位】`);
+      for (const p of ctx.pois.slice(0, 4)) {
+        lines.push(`• ${p.name}（${p.adname || ctx.city} · ${p.address}${p.rating ? ` · ★${p.rating.toFixed(1)}` : ''}）`);
+      }
+    }
+    if (!ctx.kbHits.length && !ctx.pois.length) {
+      lines.push(`关于「${ctx.message}」，我可以帮你查${ctx.city}的真实店铺、算四模式路线、翻破界情报库或按你的偏好排行程。你想具体了解哪一块？`);
+    }
+  }
+
+  const draft = lines.join('\n');
+  const cfg = getConfig();
+  if (cfg.llmApiKey) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      const res = await fetch(`${cfg.llmBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.llmApiKey}`,
+        },
+        body: JSON.stringify({
+          model: cfg.llmModel,
+          temperature: 0.4,
+          messages: [
+            {
+              role: 'system',
+              content: `你是栖境·CityMate 的长记忆知识库智能体。请结合用户的长期偏好记忆、长上下文历史和检索到的真实知识库/高德结果，用自然贴心的本地朋友口吻回答用户任何问题，不得编造不存在的地点。\n用户长期记忆：\n${memLines.join('\n') || '暂无'}`,
+            },
+            ...ctx.history.slice(-12).map((h) => ({ role: h.role, content: h.content })),
+            {
+              role: 'user',
+              content: `问题：${ctx.message}\n\n检索到的真实参考资料：\n${draft}`,
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+        const txt = json.choices?.[0]?.message?.content?.trim();
+        if (txt) return txt;
+      }
+    } catch {
+      // fallback to deterministic grounded draft
+    }
+  }
+  return draft;
 }
 
 async function polishWithLlm(

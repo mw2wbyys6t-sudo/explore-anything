@@ -426,4 +426,22 @@ export const v1Api = {
     }),
   likeCommunityComment: (id: number) =>
     v1Fetch<{ likesCount: number }>(`/api/v1/community/comments/${id}/like`, { method: 'POST' }),
+
+  // Agent Memory & Long Context
+  getAgentMemory: () =>
+    v1Fetch<{
+      memory: {
+        userId: number;
+        identity: string;
+        preferredCities: string[];
+        favoriteTags: string[];
+        dislikedTags: string[];
+        budgetPref: string;
+        pacePref: string;
+        customNotes: string[];
+      };
+      history: Array<{ id: number; role: 'user' | 'assistant'; content: string; city: string; sources: string[]; createdAt: string }>;
+    }>('/api/v1/agent/memory'),
+  clearAgentMemory: (clearProfile = false) =>
+    v1Fetch<{ ok: boolean }>(`/api/v1/agent/memory${clearProfile ? '?clearProfile=1' : ''}`, { method: 'DELETE' }),
 };

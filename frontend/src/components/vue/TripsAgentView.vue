@@ -35,11 +35,29 @@ const loading = ref(false);
 const agentResult = ref<AgentChatResponse | null>(null);
 const editableStops = ref<TripStopRecord[]>([]);
 const trips = ref<TripRecord[]>([]);
+const memoryState = ref<{
+  identity: string;
+  preferredCities: string[];
+  favoriteTags: string[];
+  dislikedTags: string[];
+  budgetPref: string;
+  pacePref: string;
+  customNotes: string[];
+} | null>(null);
+const chatHistory = ref<Array<{ id: number; role: 'user' | 'assistant'; content: string; sources: string[] }>>([]);
 const msg = ref('');
 const timbre = ref<VoiceTimbreId>(getSavedTimbre());
 const listening = ref(false);
 const speaking = ref(false);
 let stopRec: (() => void) | null = null;
+
+const QUICK_ASKS = [
+  '杭州哪家咖啡适合带电脑办公？',
+  '最近有什么 AI 比赛或免费 API？',
+  '记住我喜欢人少安静的地方',
+  '你还记得我喜欢什么吗？',
+  '帮我规划周末两天杭州慢游行程',
+];
 
 function toggleVoiceInput() {
   if (listening.value) {
@@ -79,6 +97,22 @@ async function loadTrips() {
   }
 }
 
+async function loadMemory() {
+  try {
+    const r = await v1Api.getAgentMemory();
+    memoryState.value = r.memory;
+    chatHistory.value = r.history;
+  } catch {
+    // ignore
+  }
+}
+
+async function clearHistory() {
+  await v1Api.clearAgentMemory(false).catch(() => {});
+  chatHistory.value = [];
+  agentResult.value = null;
+}
+
 async function runAgent(text: string) {
   loading.value = true;
   msg.value = '';
@@ -86,6 +120,7 @@ async function runAgent(text: string) {
     const res = await v1Api.agentChat(text, props.city);
     agentResult.value = res;
     editableStops.value = res.suggestedTrip?.stops ?? [];
+    await loadMemory();
   } catch (err) {
     msg.value = err instanceof Error ? err.message : 'Agent 调用失败';
   } finally {
@@ -118,6 +153,7 @@ async function saveTrip() {
 
 onMounted(() => {
   void loadTrips();
+  void loadMemory();
   if (props.initialPrompt) {
     prompt.value = props.initialPrompt;
     void runAgent(props.initialPrompt);
@@ -139,16 +175,35 @@ watch(
 
 <template>
   <div class="glass-container">
-    <div style="margin-bottom: 16px">
-      <h2 style="margin: 0; font-size: 22px; font-weight: 800">循迹 · AI 旅行规划</h2>
-      <p style="margin: 4px 0 0; font-size: 13px; color: var(--ink-muted)">
-        调用高德真实 POI + 路线规划 + CityMate 活动与搭子库
-      </p>
+    <div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 10px">
+      <div>
+        <h2 style="margin: 0; font-size: 22px; font-weight: 800">循迹 · 知识库记忆智能体</h2>
+        <p style="margin: 4px 0 0; font-size: 13px; color: var(--ink-muted)">
+          内置高德空间库、社区笔记、破界情报与长上下文记忆 · 自动记住你的喜好，回答任何探索与行程问题
+        </p>
+      </div>
+      <button v-if="chatHistory.length" type="button" class="glass-btn-secondary" style="font-size: 12px" @click="clearHistory">
+        清空上下文对话
+      </button>
+    </div>
+
+    <!-- 长期记忆偏好条 -->
+    <div
+      v-if="memoryState && (memoryState.favoriteTags.length || memoryState.customNotes.length || memoryState.budgetPref || memoryState.pacePref)"
+      class="glass-panel"
+      style="padding: 12px 16px; margin-bottom: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center"
+    >
+      <span style="font-size: 12px; font-weight: 700; color: var(--accent-sapphire)">已记住的你的喜好：</span>
+      <span v-if="memoryState.identity" class="glass-tag blue">{{ memoryState.identity }}</span>
+      <span v-for="t in memoryState.favoriteTags" :key="t" class="glass-tag green">{{ t }}</span>
+      <span v-if="memoryState.pacePref" class="glass-tag">{{ memoryState.pacePref }}</span>
+      <span v-if="memoryState.budgetPref" class="glass-tag amber">{{ memoryState.budgetPref }}</span>
+      <span v-for="n in memoryState.customNotes" :key="n" class="glass-tag rose">{{ n }}</span>
     </div>
 
     <div class="glass-panel" style="padding: 20px; margin-bottom: 22px; display: flex; flex-direction: column; gap: 14px">
       <form
-        style="display: flex; gap: 8px; padding: 6px; border-radius: 14px; background: rgba(255,255,255,0.72); border: 1px solid rgba(255,255,255,0.9)"
+        style="display: flex; gap: 8px; padding: 6px; border-radius: 14px; background: rgba(255,255,255,0.72); border: 1px solid rgba(255,255,255,0.9); flex-wrap: wrap"
         @submit.prevent="prompt.trim() && runAgent(prompt.trim())"
       >
         <button
@@ -157,50 +212,55 @@ watch(
           :style="listening ? { background: 'linear-gradient(135deg,#e11d48,#f43f5e)' } : {}"
           @click="toggleVoiceInput"
         >
-          {{ listening ? '⏹ 聆听中' : '🎙️ 语音说需求' }}
+          {{ listening ? '聆听中' : '语音提问' }}
         </button>
         <input
           v-model="prompt"
-          style="flex: 1; border: none; background: transparent; padding: 8px 10px; font-size: 13.5px; outline: none"
-          placeholder="输入或语音说出旅行需求，例如：我准备在成都玩两天，预算800元..."
+          style="flex: 1; min-width: 200px; border: none; background: transparent; padding: 8px 10px; font-size: 13.5px; outline: none"
+          placeholder="问任何问题：找安静咖啡、查破界比赛、记住你的忌口、或规划多日行程..."
         />
         <select v-model="timbre" class="glass-pill" aria-label="选择播报音色" @change="saveTimbre(timbre)">
           <option v-for="t in VOICE_TIMBRES" :key="t.id" :value="t.id">{{ t.label }}</option>
         </select>
         <button type="submit" class="glass-btn-primary" :disabled="loading">
-          {{ loading ? 'Agent 规划中...' : '生成 AI 旅行方案' }}
+          {{ loading ? '检索记忆与知识库...' : '发送提问' }}
         </button>
       </form>
 
-      <template v-if="agentResult">
-        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between">
-          <div style="display: flex; gap: 6px; flex-wrap: wrap">
-            <span v-for="(t, i) in agentResult.toolTraces" :key="i" class="glass-tag blue">
-              {{ t.tool }}: {{ t.summary }}
-            </span>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <button
+          v-for="q in QUICK_ASKS"
+          :key="q"
+          type="button"
+          class="glass-pill"
+          style="font-size: 11.5px"
+          @click="prompt = q; runAgent(q)"
+        >
+          {{ q }}
+        </button>
+      </div>
+
+      <!-- 长上下文多轮对话流 -->
+      <div v-if="chatHistory.length" style="display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding: 4px 2px">
+        <div
+          v-for="turn in chatHistory"
+          :key="turn.id"
+          style="padding: 12px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.7; white-space: pre-wrap"
+          :style="turn.role === 'user' ? { background: 'rgba(239,246,255,0.85)', alignSelf: 'flex-end', maxWidth: '88%' } : { background: 'rgba(255,255,255,0.75)', alignSelf: 'flex-start', maxWidth: '94%' }"
+        >
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px">
+            <strong style="font-size: 12px; color: var(--ink-muted)">{{ turn.role === 'user' ? '我' : '栖境智能体' }}</strong>
+            <div v-if="turn.role === 'assistant'" style="display: flex; gap: 5px; flex-wrap: wrap; align-items: center">
+              <span v-for="src in turn.sources" :key="src" class="glass-tag blue" style="font-size: 10.5px; padding: 1px 6px">{{ src }}</span>
+              <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" @click="speakReply(turn.content)">播报</button>
+            </div>
           </div>
-          <div style="display: flex; gap: 6px">
-            <button type="button" class="glass-btn-secondary" style="padding: 5px 11px; font-size: 12px" @click="speakReply(agentResult.reply)">
-              🔊 语音播报方案
-            </button>
-            <button
-              v-if="speaking"
-              type="button"
-              class="glass-btn-secondary"
-              style="padding: 5px 10px; font-size: 12px"
-              @click="
-                stopSpeaking();
-                speaking = false;
-              "
-            >
-              停止
-            </button>
-          </div>
+          <div>{{ turn.content }}</div>
         </div>
-        <div style="padding: 14px; border-radius: 14px; background: rgba(255,255,255,0.62); font-size: 13.5px; line-height: 1.7; white-space: pre-wrap">
-          {{ agentResult.reply }}
-        </div>
-        <div v-if="editableStops.length" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
+      </div>
+
+      <template v-if="agentResult && editableStops.length">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
           <strong style="font-size: 14px">可编辑站点（{{ editableStops.length }} 个）</strong>
           <div style="display: flex; gap: 8px; flex-wrap: wrap">
             <button
