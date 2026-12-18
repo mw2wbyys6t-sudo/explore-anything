@@ -354,7 +354,8 @@ function initMap() {
   }
   const w = window as Any;
   if (cfg.useSecurityProxy) w._AMapSecurityConfig = { serviceHost: `${window.location.origin}/_AMapService` };
-  const plugins = 'AMap.Geolocation,AMap.Geocoder,AMap.Weather,AMap.MarkerCluster,AMap.HeatMap,AMap.Scale,AMap.ToolBar';
+  const corePlugins = 'AMap.Scale,AMap.ToolBar';
+  const extraPlugins = ['AMap.Geolocation', 'AMap.Geocoder', 'AMap.Weather', 'AMap.MarkerCluster', 'AMap.HeatMap'];
   const create = () => {
     if (!mapContainerRef.value || !w.AMap) return;
     try {
@@ -362,27 +363,33 @@ function initMap() {
       if (w.AMap.Scale) map.addControl(new w.AMap.Scale());
       if (w.AMap.ToolBar) map.addControl(new w.AMap.ToolBar({ position: 'RB', offset: [16, 90] }));
       mapReady.value = true;
-      renderPois();
-      renderHeat();
-      void loadWeather();
-      reverseGeocode();
+      mapFailed.value = false;
+      try { renderPois(); } catch { /* ignore */ }
+      w.AMap.plugin?.(extraPlugins, () => {
+        try {
+          renderPois();
+          renderHeat();
+          void loadWeather();
+          reverseGeocode();
+        } catch {
+          // optional plugins failed gracefully
+        }
+      });
     } catch (err) {
       console.error('[ExploreMap] AMap.Map init failed:', err);
       mapFailed.value = true;
     }
   };
   if (w.AMap) {
-    // 已加载过：补加载插件
-    w.AMap.plugin(plugins.split(','), create);
+    create();
     return;
   }
   const s = document.createElement('script');
-  s.src = `https://webapi.amap.com/maps?v=2.0&key=${cfg.amapJsKey}&plugin=${plugins}`;
+  s.src = `https://webapi.amap.com/maps?v=2.0&key=${cfg.amapJsKey}&plugin=${corePlugins}`;
   s.async = true;
   s.onload = create;
   s.onerror = () => {
     mapFailed.value = true;
-    toast('地图底图没加载出来，列表和路线仍然可以用', 'warn');
     void loadWeather();
   };
   document.head.appendChild(s);
@@ -392,6 +399,41 @@ function retryMap() {
   mapFailed.value = false;
   initMap();
 }
+
+// 坐标矢量兜底投影（当高德底图脚本被网络/沙盒拦截时，仍用真实高德经纬度渲染可交互空间图）
+const vecBounds = computed(() => {
+  const pts: Array<{ lng: number; lat: number }> = [origin.value];
+  for (const p of pois.value) pts.push({ lng: p.lng, lat: p.lat });
+  for (const a of activities.value) pts.push({ lng: a.lng, lat: a.lat });
+  for (const u of mapUsers.value) pts.push({ lng: u.lng, lat: u.lat });
+  const lngs = pts.map((x) => x.lng);
+  const lats = pts.map((x) => x.lat);
+  const minLng = Math.min(...lngs) - 0.015;
+  const maxLng = Math.max(...lngs) + 0.015;
+  const minLat = Math.min(...lats) - 0.012;
+  const maxLat = Math.max(...lats) + 0.012;
+  return {
+    minLng,
+    spanLng: Math.max(0.03, maxLng - minLng),
+    minLat,
+    spanLat: Math.max(0.024, maxLat - minLat),
+  };
+});
+function proj(lng: number, lat: number) {
+  const b = vecBounds.value;
+  // 留出左侧面板空间（x: 370..960, y: 120..650）
+  const x = 380 + ((lng - b.minLng) / b.spanLng) * 570;
+  const y = 640 - ((lat - b.minLat) / b.spanLat) * 500;
+  return { x, y };
+}
+const activeRoutePoints = computed(() => {
+  const r = routes.value.find((x) => x.mode === activeRoute.value);
+  if (!r?.polyline.length) return '';
+  return r.polyline.map(([lng, lat]) => {
+    const p = proj(lng, lat);
+    return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+  }).join(' ');
+});
 
 onMounted(async () => {
   initMap();
@@ -436,10 +478,104 @@ onUnmounted(() => {
 <template>
   <div class="cm-map-wrap">
     <div ref="mapContainerRef" style="position: absolute; inset: 0; background: #e8eef6" />
-    <div v-if="mapFailed" class="glass-panel cm-map-fallback">
-      <div style="font-weight: 700; color: var(--ink-primary); margin-bottom: 4px">地图底图暂时没加载出来</div>
-      <div>可能是当前网络或沙盒环境限制了高德地图外链（webapi.amap.com）。左侧的搜索、天气、周边与路线对比照常可用。</div>
-      <button type="button" class="glass-btn-secondary" style="margin-top: 10px" @click="retryMap">重试加载底图</button>
+
+    <!-- 高德底图不可达时的真实经纬度矢量交互视图 -->
+    <div v-if="mapFailed" style="position: absolute; inset: 0; z-index: 12; pointer-events: auto; background: radial-gradient(circle at 65% 45%, #f0f7ff 0%, #e4edf8 60%, #dce6f4 100%)">
+      <svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" style="width: 100%; height: 100%; display: block">
+        <defs>
+          <pattern id="cm-grid" width="50" height="50" patternUnits="userSpaceOnUse">
+            <path d="M 50 0 L 0 0 0 50" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="1" />
+          </pattern>
+        </defs>
+        <rect width="1000" height="700" fill="url(#cm-grid)" />
+
+        <!-- 15分钟步行可达圈 -->
+        <circle
+          v-if="showWalkCircle"
+          :cx="proj(origin.lng, origin.lat).x"
+          :cy="proj(origin.lng, origin.lat).y"
+          r="95"
+          fill="rgba(37,99,235,0.06)"
+          stroke="rgba(37,99,235,0.45)"
+          stroke-width="1.5"
+          stroke-dasharray="6 5"
+        />
+
+        <!-- 路线折线 -->
+        <polyline
+          v-if="activeRoutePoints"
+          :points="activeRoutePoints"
+          fill="none"
+          stroke="#2563eb"
+          stroke-width="4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+
+        <!-- 数据模式热力点 -->
+        <template v-if="mapMode === 'data'">
+          <circle
+            v-for="p in pois"
+            :key="'h-' + p.id"
+            :cx="proj(p.lng, p.lat).x"
+            :cy="proj(p.lng, p.lat).y"
+            r="28"
+            fill="rgba(236,72,153,0.18)"
+          />
+        </template>
+
+        <!-- 社交模式：附近活动与用户 -->
+        <template v-if="mapMode === 'social'">
+          <g
+            v-for="a in activities"
+            :key="'va-' + a.id"
+            style="cursor: pointer"
+            @click="emit('openActivity', a.id)"
+          >
+            <circle :cx="proj(a.lng, a.lat).x" :cy="proj(a.lng, a.lat).y" r="9" fill="#ec4899" stroke="#fff" stroke-width="2" />
+            <text :x="proj(a.lng, a.lat).x + 12" :y="proj(a.lng, a.lat).y + 4" font-size="11" font-weight="600" fill="#0f172a">{{ a.title.slice(0, 10) }}</text>
+          </g>
+        </template>
+
+        <!-- 探索模式：真实高德 POI 点位 -->
+        <template v-else>
+          <g
+            v-for="p in pois"
+            :key="'vp-' + p.id"
+            style="cursor: pointer"
+            @click="selectPoi(p)"
+          >
+            <circle
+              :cx="proj(p.lng, p.lat).x"
+              :cy="proj(p.lng, p.lat).y"
+              :r="selectedPoi?.id === p.id ? 9 : 6.5"
+              :fill="selectedPoi?.id === p.id ? '#e11d48' : '#2563eb'"
+              stroke="#ffffff"
+              stroke-width="2"
+            />
+            <text
+              :x="proj(p.lng, p.lat).x + 10"
+              :y="proj(p.lng, p.lat).y + 4"
+              font-size="11"
+              :font-weight="selectedPoi?.id === p.id ? '700' : '500'"
+              fill="#1e293b"
+            >
+              {{ p.name.slice(0, 11) }}
+            </text>
+          </g>
+        </template>
+
+        <!-- 当前位置中心点 -->
+        <circle :cx="proj(origin.lng, origin.lat).x" :cy="proj(origin.lng, origin.lat).y" r="8" fill="#10b981" stroke="#fff" stroke-width="2.5" />
+        <text :x="proj(origin.lng, origin.lat).x + 12" :y="proj(origin.lng, origin.lat).y + 4" font-size="11.5" font-weight="700" fill="#047857">
+          {{ origin.source === 'gps' ? '我的位置' : city + '中心' }}
+        </text>
+      </svg>
+
+      <div class="glass-panel" style="position: absolute; top: 84px; right: 16px; z-index: 26; padding: 7px 12px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-secondary)">
+        <span>高德底图外链受限 · 已启用经纬度矢量视图</span>
+        <button type="button" class="glass-btn-secondary" style="padding: 3px 10px; font-size: 11.5px" @click="retryMap">重试底图</button>
+      </div>
     </div>
 
     <!-- 模式切换 -->
