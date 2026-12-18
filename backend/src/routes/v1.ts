@@ -1233,5 +1233,47 @@ export function createV1Router(): Router {
     }
   });
 
+  // ================== Same-Origin Amap Tile Proxy ==================
+  const tileCache = new Map<string, Buffer>();
+  router.get('/map/tile', async (req, res) => {
+    const z = Number(req.query.z);
+    const x = Number(req.query.x);
+    const y = Number(req.query.y);
+    if (!Number.isInteger(z) || z < 3 || z > 18 || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) {
+      res.status(400).json({ error: 'Invalid tile coordinates' });
+      return;
+    }
+    const cacheKey = `${z}/${x}/${y}`;
+    const cached = tileCache.get(cacheKey);
+    if (cached) {
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(cached);
+      return;
+    }
+    const hostIdx = 1 + (Math.abs(x + y) % 4);
+    const url = `https://webrd0${hostIdx}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=${x}&y=${y}&z=${z}`;
+    try {
+      const upstream = await fetch(url, {
+        headers: { 'User-Agent': 'CityMate-MapTileProxy/1.0' },
+      });
+      if (!upstream.ok) {
+        res.status(upstream.status).end();
+        return;
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (tileCache.size >= 300) {
+        const firstKey = tileCache.keys().next().value;
+        if (firstKey) tileCache.delete(firstKey);
+      }
+      tileCache.set(cacheKey, buf);
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(buf);
+    } catch {
+      res.status(502).end();
+    }
+  });
+
   return router;
 }

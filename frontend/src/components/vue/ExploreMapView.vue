@@ -405,32 +405,93 @@ function retryMap() {
   initMap();
 }
 
-// 坐标矢量兜底投影（当高德底图脚本被网络/沙盒拦截时，仍用真实高德经纬度渲染可交互空间图）
-const vecBounds = computed(() => {
-  const pts: Array<{ lng: number; lat: number }> = [origin.value];
-  for (const p of pois.value) pts.push({ lng: p.lng, lat: p.lat });
-  for (const a of activities.value) pts.push({ lng: a.lng, lat: a.lat });
-  for (const u of mapUsers.value) pts.push({ lng: u.lng, lat: u.lat });
-  const lngs = pts.map((x) => x.lng);
-  const lats = pts.map((x) => x.lat);
-  const minLng = Math.min(...lngs) - 0.015;
-  const maxLng = Math.max(...lngs) + 0.015;
-  const minLat = Math.min(...lats) - 0.012;
-  const maxLat = Math.max(...lats) + 0.012;
-  return {
-    minLng,
-    spanLng: Math.max(0.03, maxLng - minLng),
-    minLat,
-    spanLat: Math.max(0.024, maxLat - minLat),
-  };
-});
-function proj(lng: number, lat: number) {
-  const b = vecBounds.value;
-  // 留出左侧面板空间（x: 370..960, y: 120..650）
-  const x = 380 + ((lng - b.minLng) / b.spanLng) * 570;
-  const y = 640 - ((lat - b.minLat) / b.spanLat) * 500;
-  return { x, y };
+// ---------------- 同源高德瓦片底图（Web Mercator 精确投影，外链受限时无缝渲染真实高德街道） ----------------
+const tileZoom = ref(13);
+const tileCenter = ref({ ...(CITY_CENTERS[props.city] ?? CITY_CENTERS['杭州']) });
+const wrapSize = ref({ w: 1280, h: 720 });
+let wrapObserver: ResizeObserver | null = null;
+
+function lngLatToWorldPx(lng: number, lat: number, z: number) {
+  const scale = 256 * Math.pow(2, z);
+  const wx = ((lng + 180) / 360) * scale;
+  const sinLat = Math.max(-0.9999, Math.min(0.9999, Math.sin((lat * Math.PI) / 180)));
+  const wy = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+  return { wx, wy };
 }
+
+function worldPxToLngLat(wx: number, wy: number, z: number) {
+  const scale = 256 * Math.pow(2, z);
+  const lng = (wx / scale) * 360 - 180;
+  const n = Math.PI - (2 * Math.PI * wy) / scale;
+  const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  return { lng, lat };
+}
+
+function proj(lng: number, lat: number) {
+  const sidebarOffset = wrapSize.value.w > 860 ? 350 : 0;
+  const scx = sidebarOffset + (wrapSize.value.w - sidebarOffset) / 2;
+  const scy = wrapSize.value.h / 2;
+  const cw = lngLatToWorldPx(tileCenter.value.lng, tileCenter.value.lat, tileZoom.value);
+  const pw = lngLatToWorldPx(lng, lat, tileZoom.value);
+  return {
+    x: scx + (pw.wx - cw.wx),
+    y: scy + (pw.wy - cw.wy),
+  };
+}
+
+const visibleTiles = computed(() => {
+  const z = tileZoom.value;
+  const sidebarOffset = wrapSize.value.w > 860 ? 350 : 0;
+  const scx = sidebarOffset + (wrapSize.value.w - sidebarOffset) / 2;
+  const scy = wrapSize.value.h / 2;
+  const cw = lngLatToWorldPx(tileCenter.value.lng, tileCenter.value.lat, z);
+  const minWx = cw.wx - scx;
+  const minWy = cw.wy - scy;
+  const maxWx = minWx + wrapSize.value.w;
+  const maxWy = minWy + wrapSize.value.h;
+  const maxTile = Math.pow(2, z) - 1;
+  const tx0 = Math.max(0, Math.floor(minWx / 256));
+  const ty0 = Math.max(0, Math.floor(minWy / 256));
+  const tx1 = Math.min(maxTile, Math.floor(maxWx / 256));
+  const ty1 = Math.min(maxTile, Math.floor(maxWy / 256));
+  const list: Array<{ key: string; left: number; top: number; url: string }> = [];
+  for (let x = tx0; x <= tx1; x++) {
+    for (let y = ty0; y <= ty1; y++) {
+      list.push({
+        key: `${z}-${x}-${y}`,
+        left: x * 256 - minWx,
+        top: y * 256 - minWy,
+        url: `/api/v1/map/tile?z=${z}&x=${x}&y=${y}`,
+      });
+    }
+  }
+  return list;
+});
+
+const walkCirclePx = computed(() => {
+  const mPerPx = (156543.03392 * Math.cos((origin.value.lat * Math.PI) / 180)) / Math.pow(2, tileZoom.value);
+  return Math.max(24, WALK_RADIUS / Math.max(0.1, mPerPx));
+});
+
+let dragState: { startX: number; startY: number; startWx: number; startWy: number } | null = null;
+function onTilePointerDown(e: PointerEvent) {
+  if ((e.target as HTMLElement)?.closest('button, g')) return;
+  const cw = lngLatToWorldPx(tileCenter.value.lng, tileCenter.value.lat, tileZoom.value);
+  dragState = { startX: e.clientX, startY: e.clientY, startWx: cw.wx, startWy: cw.wy };
+}
+function onTilePointerMove(e: PointerEvent) {
+  if (!dragState) return;
+  const dx = e.clientX - dragState.startX;
+  const dy = e.clientY - dragState.startY;
+  tileCenter.value = worldPxToLngLat(dragState.startWx - dx, dragState.startWy - dy, tileZoom.value);
+}
+function onTilePointerUp() {
+  dragState = null;
+}
+function zoomTiles(delta: number) {
+  tileZoom.value = Math.max(11, Math.min(16, tileZoom.value + delta));
+}
+
 const activeRoutePoints = computed(() => {
   const r = routes.value.find((x) => x.mode === activeRoute.value);
   if (!r?.polyline.length) return '';
@@ -475,8 +536,8 @@ const companionStyle = computed(() => {
   }
   const p = proj(companionPos.value.lng, companionPos.value.lat);
   return {
-    left: `${(p.x / 1000) * 100}%`,
-    top: `${(p.y / 700) * 100}%`,
+    left: `${p.x}px`,
+    top: `${p.y}px`,
   };
 });
 
@@ -599,6 +660,15 @@ function strollAround() {
 }
 
 onMounted(async () => {
+  if (mapContainerRef.value) {
+    const rect = mapContainerRef.value.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) wrapSize.value = { w: rect.width, h: rect.height };
+    wrapObserver = new ResizeObserver((entries) => {
+      const r = entries[0]?.contentRect;
+      if (r && r.width > 0 && r.height > 0) wrapSize.value = { w: r.width, h: r.height };
+    });
+    wrapObserver.observe(mapContainerRef.value);
+  }
   initMap();
   await Promise.all([searchKeyword(), loadSocial()]);
   if (mapFailed.value) void loadWeather();
@@ -616,6 +686,8 @@ watch(
   () => props.city,
   (c) => {
     center.value = { ...(CITY_CENTERS[c] ?? CITY_CENTERS['杭州']) };
+    tileCenter.value = { ...center.value };
+    companionPos.value = { ...center.value };
     me.value = null;
     selectedPoi.value = null;
     routes.value = [];
@@ -632,6 +704,8 @@ watch(mapMode, () => {
 });
 watch(showWalkCircle, drawMe);
 onUnmounted(() => {
+  if (walkRaf) cancelAnimationFrame(walkRaf);
+  wrapObserver?.disconnect();
   map?.destroy();
   map = null;
   cluster = heat = walkCircle = meMarker = routeLine = null;
@@ -642,25 +716,36 @@ onUnmounted(() => {
   <div class="cm-map-wrap">
     <div ref="mapContainerRef" style="position: absolute; inset: 0; background: #e8eef6" />
 
-    <!-- 高德底图不可达时的真实经纬度矢量交互视图 -->
-    <div v-if="mapFailed" style="position: absolute; inset: 0; z-index: 12; pointer-events: auto; background: radial-gradient(circle at 65% 45%, #f0f7ff 0%, #e4edf8 60%, #dce6f4 100%)">
-      <svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" style="width: 100%; height: 100%; display: block">
-        <defs>
-          <pattern id="cm-grid" width="50" height="50" patternUnits="userSpaceOnUse">
-            <path d="M 50 0 L 0 0 0 50" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="1" />
-          </pattern>
-        </defs>
-        <rect width="1000" height="700" fill="url(#cm-grid)" />
+    <!-- 高德同源瓦片底图（当外链 JS API 受限时，经后端代理无缝显示真实高德街道、水系与路网） -->
+    <div
+      v-if="mapFailed"
+      style="position: absolute; inset: 0; z-index: 12; overflow: hidden; background: #e8eef6; cursor: grab; touch-action: none"
+      @pointerdown="onTilePointerDown"
+      @pointermove="onTilePointerMove"
+      @pointerup="onTilePointerUp"
+      @pointercancel="onTilePointerUp"
+      @wheel.prevent="zoomTiles($event.deltaY < 0 ? 1 : -1)"
+    >
+      <img
+        v-for="tile in visibleTiles"
+        :key="tile.key"
+        :src="tile.url"
+        alt=""
+        draggable="false"
+        style="position: absolute; width: 256px; height: 256px; user-select: none; pointer-events: none"
+        :style="{ left: `${tile.left}px`, top: `${tile.top}px` }"
+      />
 
+      <svg style="position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: auto">
         <!-- 15分钟步行可达圈 -->
         <circle
           v-if="showWalkCircle"
           :cx="proj(origin.lng, origin.lat).x"
           :cy="proj(origin.lng, origin.lat).y"
-          r="95"
-          fill="rgba(37,99,235,0.06)"
-          stroke="rgba(37,99,235,0.45)"
-          stroke-width="1.5"
+          :r="walkCirclePx"
+          fill="rgba(37,99,235,0.08)"
+          stroke="rgba(37,99,235,0.55)"
+          stroke-width="1.8"
           stroke-dasharray="6 5"
         />
 
@@ -670,7 +755,7 @@ onUnmounted(() => {
           :points="activeRoutePoints"
           fill="none"
           stroke="#2563eb"
-          stroke-width="4"
+          stroke-width="5"
           stroke-linecap="round"
           stroke-linejoin="round"
         />
@@ -682,12 +767,12 @@ onUnmounted(() => {
             :key="'h-' + p.id"
             :cx="proj(p.lng, p.lat).x"
             :cy="proj(p.lng, p.lat).y"
-            r="28"
-            fill="rgba(236,72,153,0.18)"
+            r="32"
+            fill="rgba(236,72,153,0.24)"
           />
         </template>
 
-        <!-- 社交模式：附近活动与用户 -->
+        <!-- 社交模式：附近活动 -->
         <template v-if="mapMode === 'social'">
           <g
             v-for="a in activities"
@@ -696,7 +781,7 @@ onUnmounted(() => {
             @click="emit('openActivity', a.id)"
           >
             <circle :cx="proj(a.lng, a.lat).x" :cy="proj(a.lng, a.lat).y" r="9" fill="#ec4899" stroke="#fff" stroke-width="2" />
-            <text :x="proj(a.lng, a.lat).x + 12" :y="proj(a.lng, a.lat).y + 4" font-size="11" font-weight="600" fill="#0f172a">{{ a.title.slice(0, 10) }}</text>
+            <text :x="proj(a.lng, a.lat).x + 12" :y="proj(a.lng, a.lat).y + 4" font-size="11.5" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="3" paint-order="stroke">{{ a.title.slice(0, 10) }}</text>
           </g>
         </template>
 
@@ -711,17 +796,20 @@ onUnmounted(() => {
             <circle
               :cx="proj(p.lng, p.lat).x"
               :cy="proj(p.lng, p.lat).y"
-              :r="selectedPoi?.id === p.id ? 9 : 6.5"
+              :r="selectedPoi?.id === p.id ? 9.5 : 7"
               :fill="selectedPoi?.id === p.id ? '#e11d48' : '#2563eb'"
               stroke="#ffffff"
-              stroke-width="2"
+              stroke-width="2.2"
             />
             <text
-              :x="proj(p.lng, p.lat).x + 10"
+              :x="proj(p.lng, p.lat).x + 11"
               :y="proj(p.lng, p.lat).y + 4"
-              font-size="11"
-              :font-weight="selectedPoi?.id === p.id ? '700' : '500'"
-              fill="#1e293b"
+              font-size="11.5"
+              :font-weight="selectedPoi?.id === p.id ? '700' : '600'"
+              fill="#0f172a"
+              stroke="rgba(255,255,255,0.92)"
+              stroke-width="3.2"
+              paint-order="stroke"
             >
               {{ p.name.slice(0, 11) }}
             </text>
@@ -730,14 +818,16 @@ onUnmounted(() => {
 
         <!-- 当前位置中心点 -->
         <circle :cx="proj(origin.lng, origin.lat).x" :cy="proj(origin.lng, origin.lat).y" r="8" fill="#10b981" stroke="#fff" stroke-width="2.5" />
-        <text :x="proj(origin.lng, origin.lat).x + 12" :y="proj(origin.lng, origin.lat).y + 4" font-size="11.5" font-weight="700" fill="#047857">
+        <text :x="proj(origin.lng, origin.lat).x + 12" :y="proj(origin.lng, origin.lat).y + 4" font-size="12" font-weight="700" fill="#047857" stroke="rgba(255,255,255,0.95)" stroke-width="3.5" paint-order="stroke">
           {{ origin.source === 'gps' ? '我的位置' : city + '中心' }}
         </text>
       </svg>
 
-      <div class="glass-panel" style="position: absolute; top: 84px; right: 16px; z-index: 26; padding: 7px 12px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-secondary)">
-        <span>高德底图外链受限 · 已启用经纬度矢量视图</span>
-        <button type="button" class="glass-btn-secondary" style="padding: 3px 10px; font-size: 11.5px" @click="retryMap">重试底图</button>
+      <div class="glass-panel" style="position: absolute; top: 84px; right: 16px; z-index: 26; padding: 5px 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-secondary)">
+        <span>高德实景瓦片</span>
+        <button type="button" class="glass-btn-secondary" style="padding: 2px 8px; font-size: 13px; font-weight: 700" @click="zoomTiles(1)">+</button>
+        <button type="button" class="glass-btn-secondary" style="padding: 2px 8px; font-size: 13px; font-weight: 700" @click="zoomTiles(-1)">-</button>
+        <button type="button" class="glass-btn-secondary" style="padding: 2px 9px; font-size: 11.5px" @click="retryMap">切换 JS 底图</button>
       </div>
     </div>
 
