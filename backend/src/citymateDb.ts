@@ -203,6 +203,19 @@ export function initCityMateSchema(db: DatabaseSync): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS community_comments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      target_type TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      reply_to_id INTEGER,
+      reply_to_name TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL,
+      likes_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_community_comments_target ON community_comments(target_type, target_id);
+
     CREATE TABLE IF NOT EXISTS conversations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       type TEXT NOT NULL DEFAULT 'direct',
@@ -1553,3 +1566,102 @@ export function listMomentPosts(viewerUserId = 0, city?: string): MomentPostReco
       };
     });
 }
+
+export interface CommunityCommentRecord {
+  id: number;
+  targetType: 'place' | 'activity' | 'intel' | 'post';
+  targetId: string;
+  userId: number;
+  nickname: string;
+  avatarConfig: AvatarConfig;
+  replyToId: number | null;
+  replyToName: string;
+  content: string;
+  likesCount: number;
+  createdAt: string;
+}
+
+export function listCommunityComments(targetType: string, targetId: string): CommunityCommentRecord[] {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT c.*, u.display_name
+       FROM community_comments c
+       LEFT JOIN users u ON u.id = c.user_id
+       WHERE c.target_type = ? AND c.target_id = ?
+       ORDER BY c.id DESC
+       LIMIT 100`
+    )
+    .all(targetType, targetId) as Array<Record<string, unknown>>;
+
+  return rows.map((r) => {
+    const uid = Number(r.user_id || 1);
+    return {
+      id: Number(r.id),
+      targetType: String(r.target_type) as CommunityCommentRecord['targetType'],
+      targetId: String(r.target_id),
+      userId: uid,
+      nickname: String(r.display_name || '城市探索者'),
+      avatarConfig: getUserAvatarConfig(uid),
+      replyToId: r.reply_to_id != null ? Number(r.reply_to_id) : null,
+      replyToName: String(r.reply_to_name || ''),
+      content: String(r.content),
+      likesCount: Number(r.likes_count || 0),
+      createdAt: String(r.created_at),
+    };
+  });
+}
+
+export function addCommunityComment(input: {
+  targetType: string;
+  targetId: string;
+  userId: number;
+  content: string;
+  replyToId?: number | null;
+  replyToName?: string;
+}): CommunityCommentRecord {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const info = db
+    .prepare(
+      `INSERT INTO community_comments (target_type, target_id, user_id, reply_to_id, reply_to_name, content, likes_count, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+    )
+    .run(
+      input.targetType,
+      input.targetId,
+      input.userId,
+      input.replyToId ?? null,
+      input.replyToName ?? '',
+      input.content.trim(),
+      now
+    );
+
+  const row = db
+    .prepare(
+      `SELECT c.*, u.display_name FROM community_comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ?`
+    )
+    .get(Number(info.lastInsertRowid)) as Record<string, unknown>;
+
+  return {
+    id: Number(row.id),
+    targetType: String(row.target_type) as CommunityCommentRecord['targetType'],
+    targetId: String(row.target_id),
+    userId: Number(row.user_id),
+    nickname: String(row.display_name || '城市探索者'),
+    avatarConfig: getUserAvatarConfig(Number(row.user_id)),
+    replyToId: row.reply_to_id != null ? Number(row.reply_to_id) : null,
+    replyToName: String(row.reply_to_name || ''),
+    content: String(row.content),
+    likesCount: Number(row.likes_count || 0),
+    createdAt: String(row.created_at),
+  };
+}
+
+export function likeCommunityComment(commentId: number): number {
+  const db = getDb();
+  db.prepare('UPDATE community_comments SET likes_count = likes_count + 1 WHERE id = ?').run(commentId);
+  const row = db.prepare('SELECT likes_count FROM community_comments WHERE id = ?').get(commentId) as { likes_count?: number } | undefined;
+  return Number(row?.likes_count ?? 0);
+}
+

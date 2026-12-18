@@ -29,8 +29,11 @@ import {
   getUserFullProfile,
   joinActivityRecord,
   leaveActivityRecord,
+  addCommunityComment,
+  likeCommunityComment,
   listActivities,
   listActivityMembers,
+  listCommunityComments,
   listMomentPosts,
   listPublicMapUsers,
   listTrips,
@@ -1314,6 +1317,48 @@ export function createV1Router(): Router {
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : '个性化推荐生成失败' });
     }
+  });
+
+  // ================== Unified Community Comments (Place / Activity / Intel / Post) ==================
+  router.get('/community/comments', (req, res) => {
+    const targetType = String(req.query.targetType || '').trim();
+    const targetId = String(req.query.targetId || '').trim();
+    if (!targetType || !targetId) {
+      res.status(400).json({ error: '缺少 targetType 或 targetId' });
+      return;
+    }
+    res.json({ comments: listCommunityComments(targetType, targetId) });
+  });
+
+  router.post('/community/comments', (req, res) => {
+    const b = req.body || {};
+    const targetType = String(b.targetType || '').trim();
+    const targetId = String(b.targetId || '').trim();
+    const content = String(b.content || '').trim();
+    if (!targetType || !targetId || !content) {
+      res.status(400).json({ error: '评论内容不能为空' });
+      return;
+    }
+    const uid = req.user?.id ?? 1;
+    const comment = addCommunityComment({
+      targetType,
+      targetId,
+      userId: uid,
+      content: content.slice(0, 500),
+      replyToId: typeof b.replyToId === 'number' ? b.replyToId : null,
+      replyToName: typeof b.replyToName === 'string' ? b.replyToName.slice(0, 40) : '',
+    });
+    res.status(201).json({ comment });
+  });
+
+  router.post('/community/comments/:id/like', (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: '无效的评论 ID' });
+      return;
+    }
+    const likesCount = likeCommunityComment(id);
+    res.json({ likesCount });
   });
 
   return router;

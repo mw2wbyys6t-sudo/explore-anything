@@ -6,6 +6,7 @@ import { shortName, toast } from '../../utils/human';
 import { getSavedTimbre, speakText, stopSpeaking } from '../../utils/voiceEngine';
 import AnimeAvatar from './AnimeAvatar.vue';
 import Avatar3D from './Avatar3D.vue';
+import CommunityComments from './CommunityComments.vue';
 
 /*
  * 漫游·地图 —— 高德开放平台能力集中展示：
@@ -1016,6 +1017,13 @@ onUnmounted(() => {
             <span>{{ walkingRoute ? '栖伴正在沿路线行走中...' : '让栖伴沿路线走一遍（动作+语音）' }}</span>
           </button>
         </template>
+
+        <CommunityComments
+          target-type="place"
+          :target-id="selectedPoi.id"
+          title="去过的人怎么说"
+          placeholder="分享这家店的体验、座位或避坑提醒..."
+        />
       </div>
 
       <!-- 列表 -->

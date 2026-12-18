@@ -395,4 +395,35 @@ export const v1Api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  // Unified Community Comments
+  listCommunityComments: (targetType: 'place' | 'activity' | 'intel' | 'post', targetId: string) =>
+    v1Fetch<{
+      comments: Array<{
+        id: number;
+        targetType: string;
+        targetId: string;
+        userId: number;
+        nickname: string;
+        avatarConfig: AvatarConfig;
+        replyToId: number | null;
+        replyToName: string;
+        content: string;
+        likesCount: number;
+        createdAt: string;
+      }>;
+    }>(`/api/v1/community/comments?targetType=${encodeURIComponent(targetType)}&targetId=${encodeURIComponent(targetId)}`),
+  addCommunityComment: (payload: {
+    targetType: 'place' | 'activity' | 'intel' | 'post';
+    targetId: string;
+    content: string;
+    replyToId?: number | null;
+    replyToName?: string;
+  }) =>
+    v1Fetch<{ comment: Record<string, unknown> }>('/api/v1/community/comments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  likeCommunityComment: (id: number) =>
+    v1Fetch<{ likesCount: number }>(`/api/v1/community/comments/${id}/like`, { method: 'POST' }),
 };

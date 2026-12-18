@@ -3,6 +3,7 @@ import { ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { ActivityMemberRecord, ActivityRecord } from '../../types';
 import AnimeAvatar from './AnimeAvatar.vue';
+import CommunityComments from './CommunityComments.vue';
 
 const props = defineProps<{
   activityId: number | null;
@@ -103,6 +104,14 @@ async function createAct() {
       >
         {{ activity.joinedByMe ? '已报名' : '立即申请加入' }}
       </button>
+
+      <CommunityComments
+        target-type="activity"
+        :target-id="String(activity.id)"
+        title="活动讨论区"
+        placeholder="问问集合点、装备要求或提前认识下..."
+        :quick-chips="['几点集合？', '新手可参加吗', '带上相机一起', '我已报名']"
+      />
     </div>
   </div>
 

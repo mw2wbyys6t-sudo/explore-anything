@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
+import CommunityComments from './CommunityComments.vue';
+
+const openCommentId = ref<number | null>(null);
 
 type IntelCat =
   | 'all'
@@ -203,7 +206,15 @@ watch([activeCat, query], load);
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; gap: 6px; flex-wrap: wrap">
           <span style="font-size: 11.5px; color: var(--ink-muted)">来源：{{ item.sourceName }}</span>
-          <div style="display: flex; gap: 6px">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <button
+              type="button"
+              class="glass-btn-secondary"
+              style="padding: 5px 10px; font-size: 12px"
+              @click="openCommentId = openCommentId === item.id ? null : item.id"
+            >
+              {{ openCommentId === item.id ? '收起讨论' : '评论交流' }}
+            </button>
             <button
               v-if="item.city && item.lng && item.lat"
               type="button"
@@ -211,7 +222,7 @@ watch([activeCat, query], load);
               style="padding: 5px 10px; font-size: 12px"
               @click="emit('openOnMap', { city: item.city!, placeName: item.placeName || item.title, lng: item.lng!, lat: item.lat! })"
             >
-              📍 地图查看
+              地图查看
             </button>
             <a
               :href="item.url"
@@ -224,6 +235,14 @@ watch([activeCat, query], load);
             </a>
           </div>
         </div>
+        <CommunityComments
+          v-if="openCommentId === item.id"
+          target-type="intel"
+          :target-id="String(item.id)"
+          title="开发者交流区"
+          placeholder="分享使用体验、组队参赛或避坑提示..."
+          :quick-chips="['已实测可用', '找队友组队', '额度够用', '求攻略']"
+        />
       </div>
     </div>
   </div>

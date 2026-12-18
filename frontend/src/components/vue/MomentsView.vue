@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { AvatarConfig, MomentPostRecord } from '../../types';
 import { relativeTime, shortName, toast } from '../../utils/human';
@@ -12,6 +12,13 @@ const emit = defineEmits<{
   (e: 'openOnMap', loc: { city: string; placeName?: string; lng?: number; lat?: number }): void;
 }>();
 const posts = ref<MomentPostRecord[]>([]);
+const sortBy = ref<'latest' | 'hot'>('latest');
+const displayedPosts = computed(() => {
+  if (sortBy.value === 'hot') {
+    return [...posts.value].sort((a, b) => b.likesCount + b.commentsCount * 2 - (a.likesCount + a.commentsCount * 2));
+  }
+  return posts.value;
+});
 const content = ref('');
 const placeName = ref('');
 const loading = ref(true);
@@ -20,6 +27,13 @@ const onlyCity = ref(false);
 type C = { id: number; content: string; createdAt: string; nickname: string; avatarConfig: AvatarConfig };
 const comments = reactive<Record<number, C[] | undefined>>({});
 const drafts = reactive<Record<number, string>>({});
+
+function replyToComment(postId: number, nickname: string) {
+  const prefix = `@${shortName(nickname)} `;
+  if (!drafts[postId]?.startsWith(prefix)) {
+    drafts[postId] = prefix + (drafts[postId] || '');
+  }
+}
 
 const PROMPTS = ['几点去人最少？', '哪道菜可以不点？', '老板是个什么样的人？', '怎么走最不绕？'];
 
@@ -130,14 +144,20 @@ async function sendComment(post: MomentPostRecord) {
       </div>
     </form>
 
-    <div style="display: flex; gap: 8px; margin-bottom: 12px">
-      <button type="button" class="glass-pill" :class="{ active: !onlyCity }" @click="onlyCity = false">全部城市</button>
-      <button type="button" class="glass-pill" :class="{ active: onlyCity }" @click="onlyCity = true">只看{{ city }}</button>
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap">
+      <div style="display: flex; gap: 8px">
+        <button type="button" class="glass-pill" :class="{ active: !onlyCity }" @click="onlyCity = false">全部城市</button>
+        <button type="button" class="glass-pill" :class="{ active: onlyCity }" @click="onlyCity = true">只看{{ city }}</button>
+      </div>
+      <div style="display: flex; gap: 6px">
+        <button type="button" class="glass-pill" :class="{ active: sortBy === 'latest' }" @click="sortBy = 'latest'">最新发布</button>
+        <button type="button" class="glass-pill" :class="{ active: sortBy === 'hot' }" @click="sortBy = 'hot'">热门讨论</button>
+      </div>
     </div>
 
     <SkeletonCards v-if="loading" :cards="2" :rows="4" />
     <EmptyState
-      v-else-if="!posts.length"
+      v-else-if="!displayedPosts.length"
       :title="`${onlyCity ? city : '这里'}还没人写过`"
       hint="你去过的那家小店，可能正是别人在找的。写第一条吧。"
       action-text="看看全部城市"
@@ -145,7 +165,7 @@ async function sendComment(post: MomentPostRecord) {
     />
 
     <div v-else style="display: flex; flex-direction: column; gap: 14px">
-      <article v-for="post in posts" :key="post.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
+      <article v-for="post in displayedPosts" :key="post.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
         <div style="display: flex; align-items: center; gap: 10px">
           <AnimeAvatar :config="post.avatarConfig" :size="38" />
           <div>
@@ -179,9 +199,16 @@ async function sendComment(post: MomentPostRecord) {
           <div v-if="!comments[post.id]!.length" class="cm-note-meta">还没人回复，问问作者吧。</div>
           <div v-for="c in comments[post.id]" :key="c.id" style="display: flex; gap: 8px; align-items: flex-start">
             <AnimeAvatar :config="c.avatarConfig" :size="24" />
-            <div style="font-size: 13px; line-height: 1.6">
-              <strong>{{ shortName(c.nickname) }}</strong>
-              <span class="cm-note-meta"> · {{ relativeTime(c.createdAt) }}</span>
+            <div style="flex: 1; font-size: 13px; line-height: 1.6">
+              <div style="display: flex; justify-content: space-between; align-items: center">
+                <span>
+                  <strong>{{ shortName(c.nickname) }}</strong>
+                  <span class="cm-note-meta"> · {{ relativeTime(c.createdAt) }}</span>
+                </span>
+                <button type="button" style="border: none; background: transparent; cursor: pointer; font-size: 11px; color: #2563eb" @click="replyToComment(post.id, c.nickname)">
+                  @回复
+                </button>
+              </div>
               <div>{{ c.content }}</div>
             </div>
           </div>
