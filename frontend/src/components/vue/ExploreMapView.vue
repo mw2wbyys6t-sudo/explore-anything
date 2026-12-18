@@ -366,7 +366,8 @@ function initMap() {
       renderHeat();
       void loadWeather();
       reverseGeocode();
-    } catch {
+    } catch (err) {
+      console.error('[ExploreMap] AMap.Map init failed:', err);
       mapFailed.value = true;
     }
   };
@@ -387,11 +388,25 @@ function initMap() {
   document.head.appendChild(s);
 }
 
+function retryMap() {
+  mapFailed.value = false;
+  initMap();
+}
+
 onMounted(async () => {
   initMap();
   await Promise.all([searchKeyword(), loadSocial()]);
   if (mapFailed.value) void loadWeather();
 });
+watch(
+  () => props.config,
+  (c) => {
+    if (c?.amapJsConfigured && !map && !mapReady.value) {
+      mapFailed.value = false;
+      initMap();
+    }
+  }
+);
 watch(
   () => props.city,
   (c) => {
@@ -421,8 +436,10 @@ onUnmounted(() => {
 <template>
   <div class="cm-map-wrap">
     <div ref="mapContainerRef" style="position: absolute; inset: 0; background: #e8eef6" />
-    <div v-if="mapFailed" class="cm-map-fallback">
-      地图底图暂时没加载出来（网络或 Key 配置问题）。<br />左侧的搜索、周边和路线对比照常能用。
+    <div v-if="mapFailed" class="glass-panel cm-map-fallback">
+      <div style="font-weight: 700; color: var(--ink-primary); margin-bottom: 4px">地图底图暂时没加载出来</div>
+      <div>可能是当前网络或沙盒环境限制了高德地图外链（webapi.amap.com）。左侧的搜索、天气、周边与路线对比照常可用。</div>
+      <button type="button" class="glass-btn-secondary" style="margin-top: 10px" @click="retryMap">重试加载底图</button>
     </div>
 
     <!-- 模式切换 -->
