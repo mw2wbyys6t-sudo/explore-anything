@@ -209,9 +209,17 @@ watch(
         <button
           type="button"
           :class="listening ? 'glass-btn-primary' : 'glass-btn-secondary'"
-          :style="listening ? { background: 'linear-gradient(135deg,#e11d48,#f43f5e)' } : {}"
+          :style="listening ? { background: 'linear-gradient(135deg,#e11d48,#f43f5e)', display: 'inline-flex', alignItems: 'center', gap: '6px' } : { display: 'inline-flex', alignItems: 'center', gap: '6px' }"
           @click="toggleVoiceInput"
         >
+          <svg v-if="listening" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
+          <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" y1="19" x2="12" y2="22" />
+          </svg>
           {{ listening ? '聆听中' : '语音提问' }}
         </button>
         <input
@@ -252,7 +260,13 @@ watch(
             <strong style="font-size: 12px; color: var(--ink-muted)">{{ turn.role === 'user' ? '我' : '栖境智能体' }}</strong>
             <div v-if="turn.role === 'assistant'" style="display: flex; gap: 5px; flex-wrap: wrap; align-items: center">
               <span v-for="src in turn.sources" :key="src" class="glass-tag blue" style="font-size: 10.5px; padding: 1px 6px">{{ src }}</span>
-              <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" @click="speakReply(turn.content)">播报</button>
+              <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 4px" @click="speakReply(turn.content)">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                </svg>
+                播报
+              </button>
             </div>
           </div>
           <div>{{ turn.content }}</div>

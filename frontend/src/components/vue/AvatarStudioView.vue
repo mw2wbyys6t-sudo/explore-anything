@@ -354,10 +354,14 @@ async function handleSave() {
               :key="t.id"
               type="button"
               :class="selectedTimbre === t.id ? 'glass-btn-primary' : 'glass-btn-secondary'"
-              style="padding: 6px 12px; font-size: 12.5px"
+              style="padding: 6px 12px; font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px"
               @click="previewTimbre(t.id)"
             >
-              🔊 {{ t.label }}
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+              {{ t.label }}
             </button>
           </div>
 

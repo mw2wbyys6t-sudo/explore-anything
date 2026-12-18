@@ -226,10 +226,14 @@ onUnmounted(() => {
               <button
                 v-if="m.role === 'assistant'"
                 type="button"
-                style="margin-top: 6px; border: none; background: transparent; color: #2563eb; font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 0"
+                style="margin-top: 6px; border: none; background: transparent; color: #2563eb; font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 0; display: inline-flex; align-items: center; gap: 4px"
                 @click="replayMsg(m.text)"
               >
-                🔊 用「{{ VOICE_TIMBRES.find((t) => t.id === selectedTimbre)?.label }}」朗读
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                </svg>
+                用「{{ VOICE_TIMBRES.find((t) => t.id === selectedTimbre)?.label }}」朗读
               </button>
             </div>
           </div>
@@ -240,10 +244,18 @@ onUnmounted(() => {
             <button
               type="button"
               :class="listening ? 'glass-btn-primary' : 'glass-btn-secondary'"
-              :style="listening ? { background: 'linear-gradient(135deg, #e11d48, #f43f5e)' } : {}"
+              :style="listening ? { background: 'linear-gradient(135deg, #e11d48, #f43f5e)', display: 'inline-flex', alignItems: 'center', gap: '6px' } : { display: 'inline-flex', alignItems: 'center', gap: '6px' }"
               @click="toggleMic"
             >
-              {{ listening ? '⏹ 停止说话' : '🎙️ 语音输入' }}
+              <svg v-if="listening" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+              <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" y1="19" x2="12" y2="22" />
+              </svg>
+              {{ listening ? '停止说话' : '语音输入' }}
             </button>
             <input
               v-model="inputText"

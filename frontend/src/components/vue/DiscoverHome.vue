@@ -248,7 +248,15 @@ watch(
           </div>
         </div>
         <p style="margin: 0; font-size: 13.5px; line-height: 1.7">{{ post.content }}</p>
-        <div class="cm-note-meta">♡ {{ post.likesCount }} · 💬 {{ post.commentsCount }}</div>
+        <div class="cm-note-meta" style="display: flex; align-items: center; gap: 10px">
+          <span>♡ {{ post.likesCount }}</span>
+          <span style="display: inline-flex; align-items: center; gap: 4px">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            {{ post.commentsCount }}
+          </span>
+        </div>
       </article>
     </div>
 
