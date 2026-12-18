@@ -332,4 +332,67 @@ export const v1Api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  // Comprehensive Analysis & Personalized Recommendations
+  comprehensiveAnalysis: (payload: {
+    city: string;
+    center?: { lng: number; lat: number };
+    radius?: number;
+    keyword?: string;
+  }) =>
+    v1Fetch<{
+      report: {
+        city: string;
+        keyword: string;
+        commercial: {
+          districtLabel: string;
+          overallScore: number;
+          competitionIndex: number;
+          transitScore: number;
+          officeCount: number;
+          residentialCount: number;
+          transitCount: number;
+          competitorCount: number;
+          summary: string;
+        };
+        radar: {
+          topOpportunityDomain: string;
+          blindSpotScore: number;
+          domains: Array<{ domain: string; label: string; count: number; blindSpotScore: number }>;
+        };
+        weather: { text: string; temperature: string; outdoorSuitability: string };
+        community: {
+          activeActivitiesCount: number;
+          totalMomentsCount: number;
+          publicExplorersCount: number;
+          hotCategories: Array<{ category: string; count: number }>;
+        };
+        intel: {
+          totalRetained: number;
+          cityRelatedCount: number;
+          highlights: Array<{ id: number; title: string; category: string; highlight: string }>;
+        };
+        executiveConclusion: string;
+      };
+    }>('/api/v1/analysis/comprehensive', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  personalizedRecommendations: (payload: {
+    city: string;
+    identity?: string;
+    goal?: string;
+    pace?: string;
+    budget?: string;
+  }) =>
+    v1Fetch<{
+      city: string;
+      places: Array<{ poi: UnifiedPoi; score: number; reasons: string[] }>;
+      activities: Array<{ activity: ActivityRecord; score: number; reasons: string[] }>;
+      intel: Array<{ item: { id: number; title: string; highlight: string; category: string }; score: number }>;
+    }>('/api/v1/recommendations/personalized', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

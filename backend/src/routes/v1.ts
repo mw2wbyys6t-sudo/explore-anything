@@ -9,6 +9,10 @@ import {
 } from '../intelHub.js';
 import { synthesizeNeuralSpeech } from '../voiceTts.js';
 import {
+  runComprehensiveAnalysis,
+  runPersonalizedRecommendations,
+} from '../engines/unifiedRecommendEngine.js';
+import {
   toolGetWeather,
   toolNearbyPlaces,
   toolPlanRoute,
@@ -1273,6 +1277,42 @@ export function createV1Router(): Router {
       res.send(buf);
     } catch {
       res.status(502).end();
+    }
+  });
+
+  // ================== Comprehensive Analysis & Personalized Recommendations ==================
+  router.post('/analysis/comprehensive', async (req, res) => {
+    try {
+      const b = req.body || {};
+      const report = await runComprehensiveAnalysis({
+        city: typeof b.city === 'string' ? b.city : '杭州',
+        center: b.center && typeof b.center.lng === 'number' && typeof b.center.lat === 'number' ? b.center : undefined,
+        radius: typeof b.radius === 'number' ? b.radius : 3000,
+        keyword: typeof b.keyword === 'string' ? b.keyword : '咖啡',
+        userId: req.user?.id,
+      });
+      res.json({ report });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : '全维分析失败' });
+    }
+  });
+
+  router.post('/recommendations/personalized', async (req, res) => {
+    try {
+      const b = req.body || {};
+      const result = await runPersonalizedRecommendations({
+        userId: req.user?.id,
+        city: typeof b.city === 'string' ? b.city : '杭州',
+        identity: b.identity,
+        goal: b.goal,
+        pace: b.pace,
+        budget: b.budget,
+        interests: Array.isArray(b.interests) ? b.interests : undefined,
+        center: b.center && typeof b.center.lng === 'number' && typeof b.center.lat === 'number' ? b.center : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : '个性化推荐生成失败' });
     }
   });
 

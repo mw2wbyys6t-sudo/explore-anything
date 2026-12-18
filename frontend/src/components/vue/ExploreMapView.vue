@@ -767,9 +767,29 @@ watch(
     reverseGeocode();
   }
 );
-watch(mapMode, () => {
+const deepReport = ref<Awaited<ReturnType<typeof v1Api.comprehensiveAnalysis>>['report'] | null>(null);
+const deepLoading = ref(false);
+async function loadComprehensiveAnalysis() {
+  deepLoading.value = true;
+  try {
+    const res = await v1Api.comprehensiveAnalysis({
+      city: props.city,
+      center: origin.value,
+      radius: 3000,
+      keyword: searchQuery.value || '咖啡',
+    });
+    deepReport.value = res.report;
+  } catch {
+    // ignore
+  } finally {
+    deepLoading.value = false;
+  }
+}
+
+watch(mapMode, (m) => {
   renderPois();
   renderHeat();
+  if (m === 'data') void loadComprehensiveAnalysis();
 });
 watch(showWalkCircle, drawMe);
 onUnmounted(() => {
@@ -1048,10 +1068,60 @@ onUnmounted(() => {
       </div>
     </aside>
 
-    <!-- 数据模式右栏：区域分析 -->
-    <aside v-if="mapMode === 'data'" class="glass-panel-strong cm-map-right">
-      <strong style="font-size: 14.5px">“{{ searchQuery }}”在{{ city }}扎堆的地方</strong>
-      <div class="cm-note-meta">热力 = 真实打卡（权重最高）+ 活动地点 + 公开位置的用户 + 当前搜索结果</div>
+    <!-- 数据模式右栏：高德全维深度分析 -->
+    <aside v-if="mapMode === 'data'" class="glass-panel-strong cm-map-right" style="max-height: calc(100% - 110px); overflow-y: auto">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+        <strong style="font-size: 14.5px">“{{ searchQuery }}”在{{ city }}全维分析</strong>
+        <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" :disabled="deepLoading" @click="loadComprehensiveAnalysis">
+          {{ deepLoading ? '分析中…' : '刷新分析' }}
+        </button>
+      </div>
+      <div class="cm-note-meta">整合高德空间密度、商业选址、盲区雷达、实况天气、社区热力与破界情报</div>
+
+      <template v-if="deepReport">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px">
+          <div class="glass-panel" style="padding: 8px 10px">
+            <div class="cm-note-meta">综合选址分</div>
+            <strong style="font-size: 16px; color: #2563eb">{{ deepReport.commercial.overallScore }}</strong>
+          </div>
+          <div class="glass-panel" style="padding: 8px 10px">
+            <div class="cm-note-meta">盲区机会分</div>
+            <strong style="font-size: 16px; color: #ec4899">{{ deepReport.radar.blindSpotScore }}</strong>
+          </div>
+          <div class="glass-panel" style="padding: 8px 10px">
+            <div class="cm-note-meta">交通可达性</div>
+            <strong style="font-size: 15px; color: #059669">{{ deepReport.commercial.transitScore }}</strong>
+          </div>
+          <div class="glass-panel" style="padding: 8px 10px">
+            <div class="cm-note-meta">竞争饱和度</div>
+            <strong style="font-size: 15px; color: #d97706">{{ deepReport.commercial.competitionIndex }}%</strong>
+          </div>
+        </div>
+
+        <div style="font-size: 12px; color: var(--ink-secondary); line-height: 1.6; padding: 8px 10px; border-radius: 10px; background: rgba(239,246,255,0.75)">
+          {{ deepReport.executiveConclusion }}
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 5px">
+          <strong style="font-size: 12.5px">高德领域盲区雷达（越长机会越大）</strong>
+          <div v-for="dom in deepReport.radar.domains.slice(0, 4)" :key="dom.domain" style="display: flex; flex-direction: column; gap: 2px">
+            <div style="display: flex; justify-content: space-between; font-size: 11.5px">
+              <span>{{ dom.label }}</span>
+              <span class="cm-note-meta">盲区 {{ dom.blindSpotScore }} · {{ dom.count }} 家</span>
+            </div>
+            <div style="height: 5px; border-radius: 5px; background: rgba(148,163,184,.25)">
+              <div :style="{ width: `${dom.blindSpotScore}%`, height: '100%', borderRadius: '5px', background: 'linear-gradient(90deg,#3b82f6,#ec4899)' }" />
+            </div>
+          </div>
+        </div>
+
+        <div style="font-size: 12px; color: var(--ink-secondary); display: flex; flex-direction: column; gap: 3px">
+          <div>天气适配：{{ deepReport.weather.text }} {{ deepReport.weather.temperature }}° · {{ deepReport.weather.outdoorSuitability }}</div>
+          <div>社区生态：{{ deepReport.community.activeActivitiesCount }} 场组局 · {{ deepReport.community.totalMomentsCount }} 条笔记 · {{ deepReport.community.publicExplorersCount }} 位同城探索者</div>
+          <div>破界关联：已留存 {{ deepReport.intel.totalRetained }} 条情报（本城相关 {{ deepReport.intel.cityRelatedCount }} 条）</div>
+        </div>
+      </template>
+
       <div v-for="d in districtStats" :key="d.name" style="display: flex; flex-direction: column; gap: 4px">
         <div style="display: flex; justify-content: space-between; font-size: 12.5px">
           <span>{{ d.name }}</span>
@@ -1060,12 +1130,6 @@ onUnmounted(() => {
         <div style="height: 6px; border-radius: 6px; background: rgba(148,163,184,.25)">
           <div :style="{ width: `${(d.n / maxStat) * 100}%`, height: '100%', borderRadius: '6px', background: 'linear-gradient(90deg,#60a5fa,#ec4899)' }" />
         </div>
-      </div>
-      <div v-if="districtStats.length" style="font-size: 12.5px; color: var(--ink-secondary); line-height: 1.6">
-        {{ districtStats[0].name }}最集中，想多逛几家可以从那儿开始；
-        <template v-if="districtStats.length > 1">
-          要清静点，{{ [...districtStats].sort((a, b) => a.n - b.n)[0].name }}的店少，但{{ [...districtStats].sort((a, b) => b.avg - a.avg)[0].name }}评分最高。
-        </template>
       </div>
       <div class="cm-note-meta">打卡笔记 {{ checkins.length }} 条 · 活动 {{ activities.length }} 个</div>
     </aside>

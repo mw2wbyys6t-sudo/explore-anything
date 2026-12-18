@@ -61,20 +61,32 @@ const tickerText = computed(() => {
   return `${e.nickname} ${relativeTime(e.at)}${verb}「${e.place || props.city}」${tail}`;
 });
 
+const personalizedRecs = ref<Awaited<ReturnType<typeof v1Api.personalizedRecommendations>> | null>(null);
+
 async function loadData() {
   loading.value = true;
   try {
-    const [actRes, patRes, postRes, merRes] = await Promise.all([
+    const [actRes, patRes, postRes, merRes, recRes] = await Promise.all([
       v1Api.listActivities({ city: props.city }).catch(() => ({ activities: [] as ActivityRecord[] })),
       v1Api.getMatchingRecommendations({ city: props.city }).catch(() => ({ recommendations: [] as PartnerRecommendation[] })),
       v1Api.listPosts().catch(() => ({ posts: [] as MomentPostRecord[] })),
       v1Api.getPublicMerchants().catch(() => ({ coupons: [] as typeof coupons.value })),
+      v1Api
+        .personalizedRecommendations({
+          city: props.city,
+          identity: userIntent.value?.identity,
+          goal: userIntent.value?.goal,
+          pace: userIntent.value?.pace,
+          budget: userIntent.value?.budget,
+        })
+        .catch(() => null),
     ]);
     activities.value = actRes.activities.slice(0, 6);
     partners.value = patRes.recommendations.slice(0, 3);
     const all = postRes.posts;
     posts.value = [...all.filter((p) => p.city === props.city), ...all.filter((p) => p.city !== props.city)].slice(0, 4);
     coupons.value = (merRes.coupons ?? []).slice(0, 2);
+    personalizedRecs.value = recRes;
   } finally {
     loading.value = false;
   }
@@ -88,7 +100,7 @@ onMounted(() => {
 });
 onUnmounted(() => clearInterval(tickTimer));
 watch(
-  () => props.city,
+  [() => props.city, userIntent],
   () => {
     aiQuery.value = promptExample.value;
     tick.value = 0;
@@ -177,6 +189,41 @@ watch(
       </div>
       <button type="button" class="glass-pill" style="flex: none; font-size: 12px" @click="emit('navigate', 'moments')">我也写一条</button>
     </div>
+
+    <!-- 按你的偏好挑出来的好东西 -->
+    <template v-if="personalizedRecs?.places?.length">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin: 22px 0 12px; flex-wrap: wrap; gap: 8px">
+        <h2 style="margin: 0; font-size: 19px; font-weight: 800">
+          按你的偏好挑出来的好东西
+        </h2>
+        <button type="button" class="glass-btn-secondary" @click="intentModalOpen = true">调整偏好</button>
+      </div>
+      <div class="glass-grid-3" style="margin-bottom: 10px">
+        <div
+          v-for="rec in personalizedRecs.places.slice(0, 3)"
+          :key="rec.poi.id"
+          class="glass-panel"
+          style="padding: 16px; display: flex; flex-direction: column; gap: 8px; cursor: pointer"
+          @click="emit('navigate', 'explore')"
+        >
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px">
+            <span class="glass-tag blue">{{ rec.poi.domainLabel }}</span>
+            <span class="glass-tag green">契合 {{ rec.score }}%</span>
+          </div>
+          <strong style="font-size: 14.5px">{{ rec.poi.name }}</strong>
+          <div class="cm-note-meta">{{ rec.poi.adname }} · {{ rec.poi.address }}</div>
+          <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-top: auto">
+            <span
+              v-for="rs in rec.reasons"
+              :key="rs"
+              style="font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(37, 99, 235, 0.08); color: #1d4ed8"
+            >
+              {{ rs }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </template>
 
     <!-- 探店笔记 -->
     <div style="display: flex; justify-content: space-between; align-items: center; margin: 22px 0 12px">
