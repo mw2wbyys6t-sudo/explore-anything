@@ -21,6 +21,9 @@ const displayedPosts = computed(() => {
 });
 const content = ref('');
 const placeName = ref('');
+const selectedImages = ref<string[]>([]);
+const fileInput = ref<HTMLInputElement | null>(null);
+const lightboxUrl = ref<string | null>(null);
 const loading = ref(true);
 const publishing = ref(false);
 const onlyCity = ref(false);
@@ -37,6 +40,36 @@ function replyToComment(postId: number, nickname: string) {
 
 const PROMPTS = ['几点去人最少？', '哪道菜可以不点？', '老板是个什么样的人？', '怎么走最不绕？'];
 
+function onPickImages(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const files = Array.from(input.files || []);
+  const remaining = 4 - selectedImages.value.length;
+  if (remaining <= 0) {
+    toast('每条笔记最多上传 4 张照片', 'warn');
+    input.value = '';
+    return;
+  }
+  for (const file of files.slice(0, remaining)) {
+    if (!file.type.startsWith('image/')) continue;
+    if (file.size > 6 * 1024 * 1024) {
+      toast(`「${file.name}」超过 6MB，请压缩后再上传`, 'warn');
+      continue;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && selectedImages.value.length < 4) {
+        selectedImages.value.push(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+  input.value = '';
+}
+
+function removeSelectedImage(idx: number) {
+  selectedImages.value.splice(idx, 1);
+}
+
 async function load() {
   try {
     const r = await v1Api.listPosts(onlyCity.value ? props.city : undefined);
@@ -52,15 +85,26 @@ onMounted(load);
 watch([onlyCity, () => props.city], load);
 
 async function publish() {
-  if (!content.value.trim()) {
-    toast('先写点什么吧，一句话也行', 'warn');
+  if (!content.value.trim() && !selectedImages.value.length) {
+    toast('先写点什么或传张照片吧', 'warn');
     return;
   }
   publishing.value = true;
   try {
-    await v1Api.createPost({ content: content.value.trim(), city: props.city, placeName: placeName.value.trim() });
+    const uploadedUrls: string[] = [];
+    for (const dataUrl of selectedImages.value) {
+      const u = await v1Api.uploadImage(dataUrl);
+      uploadedUrls.push(u.url);
+    }
+    await v1Api.createPost({
+      content: content.value.trim() || '分享一张现场照片',
+      images: uploadedUrls,
+      city: props.city,
+      placeName: placeName.value.trim(),
+    });
     content.value = '';
     placeName.value = '';
+    selectedImages.value = [];
     toast('发出去了，谢谢你的分享');
     await load();
   } catch (err) {
@@ -138,9 +182,40 @@ async function sendComment(post: MomentPostRecord) {
           {{ p }}
         </button>
       </div>
-      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+      <div v-if="selectedImages.length" style="display: flex; gap: 10px; flex-wrap: wrap">
+        <div
+          v-for="(img, idx) in selectedImages"
+          :key="idx"
+          style="position: relative; width: 82px; height: 82px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.85)"
+        >
+          <img :src="img" alt="预览图片" style="width: 100%; height: 100%; object-fit: cover" />
+          <button
+            type="button"
+            aria-label="移除图片"
+            style="position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 999px; border: none; background: rgba(15,23,42,0.7); color: #fff; font-size: 12px; line-height: 1; cursor: pointer"
+            @click="removeSelectedImage(idx)"
+          >
+            ×
+          </button>
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+        <input ref="fileInput" type="file" accept="image/*" multiple style="display: none" @change="onPickImages" />
+        <button
+          type="button"
+          class="glass-btn-secondary"
+          style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 13px"
+          @click="fileInput?.click()"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <polyline points="21 15 16 10 5 21" />
+          </svg>
+          上传照片 ({{ selectedImages.length }}/4)
+        </button>
         <input v-model="placeName" class="glass-input" style="flex: 1; min-width: 160px" placeholder="在哪儿？比如：满觉陇路 / 某某咖啡" />
-        <button type="submit" class="glass-btn-primary" :disabled="publishing">{{ publishing ? '发送中…' : '发出去' }}</button>
+        <button type="submit" class="glass-btn-primary" :disabled="publishing">{{ publishing ? '上传并发布中…' : '发出去' }}</button>
       </div>
     </form>
 
@@ -176,6 +251,19 @@ async function sendComment(post: MomentPostRecord) {
           </div>
         </div>
         <p style="margin: 0; font-size: 14px; line-height: 1.75; white-space: pre-wrap">{{ post.content }}</p>
+        <div
+          v-if="post.images && post.images.length"
+          style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-width: 540px"
+        >
+          <img
+            v-for="(img, i) in post.images"
+            :key="i"
+            :src="img"
+            alt="探店照片"
+            style="width: 100%; height: 120px; object-fit: cover; border-radius: 12px; cursor: zoom-in; border: 1px solid rgba(255,255,255,0.8)"
+            @click="lightboxUrl = img"
+          />
+        </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap">
           <button type="button" class="glass-pill" :class="{ active: post.likedByMe }" style="font-size: 12px" @click="like(post)">
             {{ post.likedByMe ? '♥' : '♡' }} {{ post.likesCount }}

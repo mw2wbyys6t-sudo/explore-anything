@@ -791,6 +791,32 @@ export function createV1Router(): Router {
     res.status(201).json({ post: posts.find((p) => p.id === Number(r.lastInsertRowid)) });
   });
 
+  // ================== Media Upload (Photos) ==================
+  router.post('/uploads', async (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const dataUrl = String(req.body?.dataUrl || '').trim();
+    const m = /^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i.exec(dataUrl);
+    if (!m) {
+      res.status(400).json({ error: '仅支持 PNG / JPG / WEBP / GIF 图片格式' });
+      return;
+    }
+    const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+    const buffer = Buffer.from(m[2], 'base64');
+    if (buffer.length > 6 * 1024 * 1024) {
+      res.status(400).json({ error: '单张图片不能超过 6MB' });
+      return;
+    }
+    const fsMod = await import('node:fs');
+    const pathMod = await import('node:path');
+    const cryptoMod = await import('node:crypto');
+    const uploadsDir = pathMod.resolve(process.cwd(), 'uploads');
+    fsMod.mkdirSync(uploadsDir, { recursive: true });
+    const filename = `${Date.now()}-${cryptoMod.randomBytes(6).toString('hex')}.${ext}`;
+    fsMod.writeFileSync(pathMod.join(uploadsDir, filename), buffer);
+    res.status(201).json({ url: `/uploads/${filename}`, size: buffer.length });
+  });
+
   router.post('/posts/:id/like', (req, res) => {
     const uid = requireAuth(req, res);
     if (!uid) return;

@@ -343,6 +343,11 @@ export const v1Api = {
     v1Fetch<{ items: Array<Record<string, unknown>>; ids: number[] }>(`/api/v1/intel/vault/${intelId}`, {
       method: 'DELETE',
     }),
+  uploadImage: (dataUrl: string) =>
+    v1Fetch<{ url: string; size: number }>('/api/v1/uploads', {
+      method: 'POST',
+      body: JSON.stringify({ dataUrl }),
+    }),
 
   // Comprehensive Analysis & Personalized Recommendations
   comprehensiveAnalysis: (payload: {
