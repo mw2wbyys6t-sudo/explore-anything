@@ -4,10 +4,10 @@ import { v1Api } from '../../api/v1';
 import type { PartnerRecommendation } from '../../types';
 import AnimeAvatar from './AnimeAvatar.vue';
 
-const props = defineProps<{ city: string }>();
+const props = defineProps<{ city: string; signedIn: boolean }>();
 const emit = defineEmits<{
   (e: 'openChat', convId?: number): void;
-  (e: 'requireLogin'): boolean;
+  (e: 'requireLogin'): void;
   (e: 'openOnMap', loc: { city: string; placeName?: string }): void;
 }>();
 
@@ -34,14 +34,24 @@ onMounted(load);
 watch(() => props.city, (c) => { filterCity.value = c; });
 watch([filterCity, interest], load);
 
+const pendingPartner = ref<number | null>(null);
+
 async function applyPartner(userId: number, name: string) {
+  if (!props.signedIn) {
+    emit('requireLogin');
+    return;
+  }
+  if (pendingPartner.value !== null) return;
+  pendingPartner.value = userId;
   try {
     const res = await v1Api.sendPartnerRequest(userId, `你好 ${name.split('·')[0].trim()}，看到我们兴趣很同频，想约一起城市探索！`);
     toast.value = `已向 ${name.split('·')[0].trim()} 发送同行申请`;
     await load();
     emit('openChat', res.conversationId);
   } catch (err) {
-    toast.value = err instanceof Error ? err.message : '请先登录';
+    toast.value = err instanceof Error ? err.message : '同行申请失败，请重试';
+  } finally {
+    pendingPartner.value = null;
   }
 }
 </script>
@@ -100,7 +110,7 @@ async function applyPartner(userId: number, name: string) {
           <span v-for="tag in p.user.interests" :key="tag" class="glass-tag blue">{{ tag }}</span>
         </div>
         <div style="display: flex; gap: 8px; margin-top: auto">
-          <button type="button" class="glass-btn-primary" style="flex: 1" @click="applyPartner(p.user.id, p.user.displayName)">
+          <button type="button" class="glass-btn-primary" style="flex: 1" :disabled="pendingPartner !== null" @click="applyPartner(p.user.id, p.user.displayName)">
             {{ p.relationStatus === 'requested' ? '已申请 · 发私信' : '申请同行' }}
           </button>
           <button

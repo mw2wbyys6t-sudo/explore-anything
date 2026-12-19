@@ -36,6 +36,7 @@ const mapFocus = ref<MapFocusTarget | null>(null);
 const activityModalId = ref<number | null>(null);
 const createOpen = ref(false);
 const messagesOpen = ref(false);
+const activeConversationId = ref<number | null>(null);
 const notificationsOpen = ref(false);
 const voiceOpen = ref(false);
 const toast = ref('');
@@ -81,6 +82,13 @@ async function handleLogout() {
   await api.authLogout().catch(() => {});
   setStoredToken(null);
   fullUser.value = null;
+  messagesOpen.value = false;
+  activeConversationId.value = null;
+  notificationsOpen.value = false;
+  activityModalId.value = null;
+  createOpen.value = false;
+  voiceOpen.value = false;
+  unreadNotifs.value = 0;
   viewStage.value = 'login';
   notify('已退出登录');
 }
@@ -105,7 +113,7 @@ async function handleLogout() {
       :unread-notifs="unreadNotifs"
       @navigate="(r) => (route = r)"
       @city-change="(c) => (city = c)"
-      @open-messages="messagesOpen = true"
+      @open-messages="() => { activeConversationId = null; messagesOpen = true; }"
       @open-notifications="notificationsOpen = true"
       @open-login="viewStage = 'login'"
       @logout="handleLogout"
@@ -140,8 +148,9 @@ async function handleLogout() {
     <PartnersView
       v-else-if="route === 'partners'"
       :city="city"
-      @open-chat="messagesOpen = true"
-      @require-login="Boolean(fullUser)"
+      :signed-in="Boolean(fullUser)"
+      @open-chat="(id) => { activeConversationId = id ?? null; messagesOpen = true; }"
+      @require-login="() => { viewStage = 'login'; }"
       @open-on-map="
         (loc) => {
           city = loc.city;
@@ -155,6 +164,7 @@ async function handleLogout() {
     <TripsAgentView
       v-else-if="route === 'trips'"
       :city="city"
+      :signed-in="Boolean(fullUser)"
       :initial-prompt="agentPrompt"
       @consume-prompt="agentPrompt = undefined"
       @open-activity="(id) => (activityModalId = id)"
@@ -200,6 +210,7 @@ async function handleLogout() {
     />
 
     <ProfileMerchantAdminView
+      :key="`${route}-${fullUser?.id}`"
       v-else-if="(route === 'profile' || route === 'merchant' || route === 'admin') && fullUser"
       :tab="route"
       :user="fullUser"
@@ -216,11 +227,12 @@ async function handleLogout() {
       :activity-id="activityModalId"
       :create-open="createOpen"
       :messages-open="messagesOpen"
+      :conversation-id="activeConversationId"
       :notifications-open="notificationsOpen"
       :city="city"
       @close-activity="activityModalId = null"
       @close-create="createOpen = false"
-      @close-messages="messagesOpen = false"
+      @close-messages="messagesOpen = false; activeConversationId = null"
       @close-notifications="notificationsOpen = false"
       @changed="notify('操作已同步')"
     />

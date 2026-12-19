@@ -64,6 +64,11 @@ test('HTTP API endpoints respond properly in Demo Mode', async () => {
     assert.equal(health.ok, true);
     assert.equal(health.mode, 'demo');
 
+    const anonymousMemory = await fetch(`${baseUrl}/api/v1/agent/memory`);
+    assert.equal(anonymousMemory.status, 401);
+    const anonymousClearMemory = await fetch(`${baseUrl}/api/v1/agent/memory?clearProfile=1`, { method: 'DELETE' });
+    assert.equal(anonymousClearMemory.status, 401);
+
     const anonymousAdminOverview = await fetch(`${baseUrl}/api/v1/admin/overview`);
     assert.equal(anonymousAdminOverview.status, 401);
 

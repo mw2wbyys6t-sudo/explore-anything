@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { ActivityRecord, TripRecord, UserFullProfile } from '../../types';
 import Avatar3D from './Avatar3D.vue';
@@ -21,8 +21,15 @@ const trips = ref<TripRecord[]>([]);
 const msg = ref('');
 const adminStats = ref<Record<string, number> | null>(null);
 const merchantStats = ref<{ publishedActivities: number; totalSignups: number; estimatedExposure: number } | null>(null);
+const loading = ref(false);
 
-onMounted(async () => {
+async function loadTabData() {
+  loading.value = true;
+  msg.value = '';
+  activities.value = [];
+  trips.value = [];
+  adminStats.value = null;
+  merchantStats.value = null;
   try {
     if (props.tab === 'profile') {
       const [a, t] = await Promise.all([v1Api.listActivities(), v1Api.listTrips()]);
@@ -35,20 +42,37 @@ onMounted(async () => {
       const o = await v1Api.getAdminOverview();
       adminStats.value = o.stats;
     }
-  } catch {
-    // ignore
+  } catch (err) {
+    msg.value = err instanceof Error ? err.message : '页面数据加载失败';
+  } finally {
+    loading.value = false;
   }
-});
+}
+
+watch(() => [props.tab, props.user.id], loadTabData, { immediate: true });
+watch(() => props.user.bio, (value) => { bio.value = value; });
+
+const saving = ref(false);
 
 async function saveProfile() {
-  const res = await v1Api.updateMe({ bio: bio.value });
-  emit('userUpdated', res.user);
-  msg.value = '个人资料已更新';
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    const res = await v1Api.updateMe({ bio: bio.value });
+    emit('userUpdated', res.user);
+    msg.value = '个人资料已更新';
+  } catch (err) {
+    msg.value = err instanceof Error ? err.message : '个人资料保存失败';
+  } finally {
+    saving.value = false;
+  }
 }
 </script>
 
 <template>
   <div class="glass-container">
+    <p v-if="loading" role="status">正在加载页面数据…</p>
+    <p v-if="msg" role="status">{{ msg }}</p>
     <template v-if="tab === 'profile'">
       <div class="glass-panel" style="padding: 22px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 20px">
         <Avatar3D :config="user.avatarConfig" :size="126" camera-view="bust" :auto-rotate="false" :interactive="false" />
@@ -64,9 +88,8 @@ async function saveProfile() {
       <div class="glass-grid-2">
         <div class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
           <strong>个人简介</strong>
-          <textarea v-model="bio" class="glass-textarea" rows="3" />
-          <button type="button" class="glass-btn-primary" @click="saveProfile">保存资料</button>
-          <span v-if="msg" style="font-size: 12.5px; color: var(--accent-emerald); font-weight: 600">{{ msg }}</span>
+          <textarea v-model="bio" class="glass-textarea" rows="3" aria-label="个人简介" />
+          <button type="button" class="glass-btn-primary" :disabled="saving" @click="saveProfile">{{ saving ? '保存中…' : '保存资料' }}</button>
         </div>
         <div class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 8px">
           <strong>我的活动与行程（{{ activities.length }} 场活动 · {{ trips.length }} 个行程）</strong>

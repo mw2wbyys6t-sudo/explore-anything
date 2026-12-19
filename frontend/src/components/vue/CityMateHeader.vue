@@ -111,7 +111,7 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
           <AnimeAvatar :config="user.avatarConfig" :size="26" />
           <span>{{ user.displayName.split('·')[0].trim() }}</span>
         </button>
-        <button type="button" class="glass-btn-secondary" @click="emit('logout')">设置</button>
+        <button type="button" class="glass-btn-secondary" @click="emit('logout')">退出登录</button>
       </template>
 
       <button v-else type="button" class="glass-btn-primary" @click="emit('openLogin')">

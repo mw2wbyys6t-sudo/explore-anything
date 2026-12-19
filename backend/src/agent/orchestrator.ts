@@ -92,19 +92,29 @@ export async function runCityMateAgent(input: {
   city?: string;
   userId?: number;
 }): Promise<AgentChatResponse> {
-  const userId = input.userId ?? 0;
+  const userId = input.userId;
   const fallbackCity = input.city || '杭州';
-  const mem = learnPreferencesFromMessage(userId, input.message, fallbackCity);
-  const history = listAgentChatHistory(userId, 20);
+  const mem: AgentUserMemory = userId === undefined ? {
+    userId: 0,
+    identity: '',
+    preferredCities: [],
+    favoriteTags: [],
+    dislikedTags: [],
+    budgetPref: '',
+    pacePref: '',
+    customNotes: [],
+    updatedAt: new Date().toISOString(),
+  } : learnPreferencesFromMessage(userId, input.message, fallbackCity);
+  const history = userId === undefined ? [] : listAgentChatHistory(userId, 20);
   const needs = extractTravelNeeds(input.message, fallbackCity);
   const traces: AgentToolTrace[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = userId === undefined ? ['访客对话不会保存历史或长期偏好，登录后可使用个人记忆。'] : [];
 
   const isMemoryQuery = /记住|记得|我的偏好|我喜欢什么|我讨厌|我习惯/.test(input.message) && !/行程|玩\d*天|路线|规划/.test(input.message);
   const isTripPlanQuery = /行程|玩.{0,3}[天日]|路线|规划|攻略|两日|三日|一日游|安排/.test(input.message);
 
   if (isMemoryQuery || !isTripPlanQuery) {
-    const kbHits = searchKnowledgeBase(input.message, needs.city, userId);
+    const kbHits = searchKnowledgeBase(input.message, needs.city, userId ?? 0);
     const weatherRes = await toolGetWeather({ city: needs.city }).catch(() => null);
     if (weatherRes) {
       traces.push({ tool: 'get_weather', input: { city: needs.city }, summary: weatherRes.summary, ok: weatherRes.ok });
@@ -129,8 +139,10 @@ export async function runCityMateAgent(input: {
     if (poiSearch?.data.length) sourceTags.unshift('高德POI');
     if (mem.favoriteTags.length || mem.customNotes.length) sourceTags.push('长期记忆');
 
-    appendAgentChatTurn(userId, 'user', input.message, needs.city);
-    appendAgentChatTurn(userId, 'assistant', answer, needs.city, sourceTags);
+    if (userId !== undefined) {
+      appendAgentChatTurn(userId, 'user', input.message, needs.city);
+      appendAgentChatTurn(userId, 'assistant', answer, needs.city, sourceTags);
+    }
 
     return {
       reply: answer,
@@ -248,7 +260,7 @@ export async function runCityMateAgent(input: {
   // 4. Search matching CityMate platform activities
   const actRes = toolSearchActivities({
     city: needs.city,
-    viewerUserId: userId,
+    viewerUserId: userId ?? 0,
   });
   const matchedActivities: ActivityRecord[] = actRes.data.slice(0, 4);
   traces.push({
@@ -260,7 +272,7 @@ export async function runCityMateAgent(input: {
 
   // 5. Recommend travel partners
   const partnerRes = toolRecommendPartners({
-    viewerUserId: userId,
+    viewerUserId: userId ?? 0,
     city: needs.city,
     interest: needs.interests[0],
   });
@@ -337,8 +349,11 @@ export async function runCityMateAgent(input: {
     }
   }
 
-  appendAgentChatTurn(userId, 'user', input.message, needs.city);
-  appendAgentChatTurn(userId, 'assistant', finalReply, needs.city, ['高德POI', '高德路线', '长期记忆']);
+  const knowledgeSources = ['高德POI', '高德路线', ...(userId === undefined ? [] : ['长期记忆'])];
+  if (userId !== undefined) {
+    appendAgentChatTurn(userId, 'user', input.message, needs.city);
+    appendAgentChatTurn(userId, 'assistant', finalReply, needs.city, knowledgeSources);
+  }
 
   return {
     reply: finalReply,
@@ -365,7 +380,7 @@ export async function runCityMateAgent(input: {
     matchedPartners,
     warnings,
     memorySnapshot: mem,
-    knowledgeSources: ['高德POI', '高德路线', '长期记忆'],
+    knowledgeSources,
   } as AgentChatResponse;
 }
 
@@ -389,7 +404,7 @@ async function buildKnowledgeMemoryAnswer(ctx: {
 
   const lines: string[] = [];
   if (ctx.isMemoryQuery) {
-    lines.push('我已经把你的习惯和喜好记在长期记忆里啦：');
+    lines.push(ctx.mem.userId === 0 ? '访客模式不会保存长期偏好，登录后可使用个人记忆。' : '当前账号保存的偏好如下');
     lines.push(memLines.length ? memLines.map((l) => `• ${l}`).join('\n') : '• 目前刚认识你，多和我聊聊你喜欢的店、预算和忌口，我就会越记越准。');
     if (ctx.history.length) {
       lines.push(`\n我们最近已经聊过 ${ctx.history.length} 轮上下文，后续推荐都会自动优先按这些偏好来挑。`);

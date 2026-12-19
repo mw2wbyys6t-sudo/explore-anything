@@ -714,7 +714,7 @@ export function createV1Router(): Router {
     const result = await runCityMateAgent({
       message,
       city,
-      userId: req.user?.id ?? 0,
+      userId: req.user?.id,
     });
     res.json(result);
   });
@@ -1391,7 +1391,8 @@ export function createV1Router(): Router {
 
   // ================== Agent Long-Context Memory & Preferences ==================
   router.get('/agent/memory', (req, res) => {
-    const uid = req.user?.id ?? 0;
+    const uid = requireAuth(req, res);
+    if (!uid) return;
     res.json({
       memory: getAgentUserMemory(uid),
       history: listAgentChatHistory(uid, 24),
@@ -1399,7 +1400,8 @@ export function createV1Router(): Router {
   });
 
   router.delete('/agent/memory', (req, res) => {
-    const uid = req.user?.id ?? 0;
+    const uid = requireAuth(req, res);
+    if (!uid) return;
     const clearProfile = req.query.clearProfile === '1';
     clearAgentMemory(uid, clearProfile);
     res.json({ ok: true, memory: getAgentUserMemory(uid), history: [] });

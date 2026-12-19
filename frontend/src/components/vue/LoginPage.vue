@@ -16,9 +16,14 @@ const displayName = ref('');
 const defaultCity = ref('杭州');
 const loading = ref(false);
 const errorMsg = ref('');
+const privacyAccepted = ref(false);
 
 async function handleSubmit() {
   errorMsg.value = '';
+  if (authMode.value === 'register' && !privacyAccepted.value) {
+    errorMsg.value = '请先阅读并确认隐私说明';
+    return;
+  }
   loading.value = true;
   try {
     const res =
@@ -175,6 +180,10 @@ async function handleDemo(role: 'explorer' | 'commercial') {
                 </select>
               </label>
             </div>
+            <label style="display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.5; color: #475569">
+              <input v-model="privacyAccepted" type="checkbox" required style="margin-top: 2px" />
+              <span>我已阅读并理解隐私说明，了解注册信息将用于账号、城市探索与行程服务。<a href="/privacy.html" target="_blank" rel="noopener noreferrer">查看隐私说明</a></span>
+            </label>
           </template>
 
           <div v-if="errorMsg" style="color: #e11d48; font-size: 12.5px; font-weight: 600">
@@ -186,6 +195,7 @@ async function handleDemo(role: 'explorer' | 'commercial') {
           </button>
         </form>
 
+        <p style="font-size: 12px; line-height: 1.6; color: #475569">演示账号由体验者共用，请勿提交私人信息。访客问答不保存对话。<a href="/privacy.html" target="_blank" rel="noopener noreferrer">隐私与数据使用说明</a></p>
         <div class="cm-divider">
           <span>一键体验演示账号</span>
         </div>

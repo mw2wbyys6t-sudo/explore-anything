@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { AgentChatResponse, TripRecord, TripStopRecord } from '../../types';
 import { userIntent } from '../../utils/human';
@@ -9,11 +9,13 @@ import {
   saveTimbre,
   speakText,
   startVoiceRecognition,
+  stopSpeaking,
   type VoiceTimbreId,
 } from '../../utils/voiceEngine';
 
 const props = defineProps<{
   city: string;
+  signedIn: boolean;
   initialPrompt?: string;
 }>();
 
@@ -88,6 +90,7 @@ function speakReply(text: string) {
 }
 
 async function loadTrips() {
+  if (!props.signedIn) return;
   try {
     const r = await v1Api.listTrips();
     trips.value = r.trips;
@@ -97,6 +100,7 @@ async function loadTrips() {
 }
 
 async function loadMemory() {
+  if (!props.signedIn) return;
   try {
     const r = await v1Api.getAgentMemory();
     memoryState.value = r.memory;
@@ -106,13 +110,40 @@ async function loadMemory() {
   }
 }
 
+const clearingMemory = ref(false);
+
 async function clearHistory() {
-  await v1Api.clearAgentMemory(false).catch(() => {});
-  chatHistory.value = [];
-  agentResult.value = null;
+  if (clearingMemory.value || loading.value) return;
+  clearingMemory.value = true;
+  try {
+    await v1Api.clearAgentMemory(false);
+    chatHistory.value = [];
+    agentResult.value = null;
+  } catch (err) {
+    msg.value = err instanceof Error ? err.message : '清空对话失败';
+  } finally {
+    clearingMemory.value = false;
+  }
+}
+
+async function clearPreferences() {
+  if (clearingMemory.value || loading.value) return;
+  clearingMemory.value = true;
+  try {
+    await v1Api.clearAgentMemory(true);
+    memoryState.value = null;
+    chatHistory.value = [];
+    agentResult.value = null;
+    msg.value = '已清除保存的长期偏好与对话';
+  } catch (err) {
+    msg.value = err instanceof Error ? err.message : '清除长期偏好失败';
+  } finally {
+    clearingMemory.value = false;
+  }
 }
 
 async function runAgent(text: string) {
+  if (!text.trim() || loading.value || clearingMemory.value) return;
   loading.value = true;
   msg.value = '';
   try {
@@ -152,6 +183,11 @@ async function saveTrip() {
   }
 }
 
+onUnmounted(() => {
+  stopRec?.();
+  stopSpeaking();
+});
+
 onMounted(() => {
   void loadTrips();
   void loadMemory();
@@ -183,10 +219,16 @@ watch(
           内置高德空间库、社区笔记、破界情报与长上下文记忆 · 自动记住你的喜好，回答任何探索与行程问题
         </p>
       </div>
-      <button v-if="chatHistory.length" type="button" class="glass-btn-secondary" style="font-size: 12px" @click="clearHistory">
+      <button v-if="chatHistory.length" type="button" class="glass-btn-secondary" style="font-size: 12px" :disabled="clearingMemory || loading" @click="clearHistory">
         清空上下文对话
       </button>
+      <button v-if="signedIn && memoryState && (memoryState.identity || memoryState.preferredCities.length || memoryState.favoriteTags.length || memoryState.dislikedTags.length || memoryState.customNotes.length || memoryState.budgetPref || memoryState.pacePref)" type="button" class="glass-btn-secondary" style="font-size: 12px" :disabled="clearingMemory || loading" @click="clearPreferences">
+        清除全部偏好和对话
+      </button>
     </div>
+    <p v-if="msg" role="status" style="font-size: 12.5px; margin: -8px 0 12px; color: var(--ink-secondary)">{{ msg }}</p>
+
+    <p style="font-size: 12px; color: var(--ink-secondary)">{{ signedIn ? '登录后的问答会保存对话并提取偏好，可通过上方按钮清除。' : '访客问答不保存历史与偏好，登录后可使用个人记忆。' }} 智能体问题及相关上下文可能发送至配置的外部服务。语音输入在点击麦克风后申请权限，可能使用浏览器在线识别。<a href="/privacy.html" target="_blank" rel="noopener noreferrer">了解数据使用</a></p>
 
     <!-- 长期记忆偏好条 -->
     <div
