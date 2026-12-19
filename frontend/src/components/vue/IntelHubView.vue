@@ -46,7 +46,6 @@ interface IntelItem {
 const activeCat = ref<IntelCat>('all');
 const query = ref('');
 const items = ref<IntelItem[]>([]);
-const refreshing = ref(false);
 const statusMsg = ref('');
 const showSubmit = ref(false);
 
@@ -81,7 +80,7 @@ const syncLabel = ref('每日自动抓取 · 保留近 7 天');
 async function load() {
   try {
     const res = (await v1Api.listIntel(activeCat.value, query.value)) as unknown as {
-      items: IntelItemRecord[];
+      items: IntelItem[];
       syncStatus?: { lastSyncAt?: string | null; retentionDays?: number };
     };
     items.value = res.items;

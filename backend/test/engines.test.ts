@@ -64,6 +64,30 @@ test('HTTP API endpoints respond properly in Demo Mode', async () => {
     assert.equal(health.ok, true);
     assert.equal(health.mode, 'demo');
 
+    const anonymousAdminOverview = await fetch(`${baseUrl}/api/v1/admin/overview`);
+    assert.equal(anonymousAdminOverview.status, 401);
+
+    const anonymousRuntimeConfig = await fetch(`${baseUrl}/api/config/runtime`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(anonymousRuntimeConfig.status, 401);
+
+    const anonymousComment = await fetch(`${baseUrl}/api/v1/community/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(anonymousComment.status, 401);
+
+    const adminDemoAuth = await fetch(`${baseUrl}/api/v1/auth/demo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'admin' }),
+    });
+    assert.equal(adminDemoAuth.status, 403);
+
     const search = await fetch(`${baseUrl}/api/explore/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -124,6 +148,21 @@ test('HTTP API endpoints respond properly in Demo Mode', async () => {
     assert.equal(reg.ok, true);
     assert.ok(reg.token);
     assert.equal(reg.user.role, 'commercial');
+
+    const userAdminUsers = await fetch(`${baseUrl}/api/v1/admin/users`, {
+      headers: { Authorization: `Bearer ${reg.token}` },
+    });
+    assert.equal(userAdminUsers.status, 403);
+
+    const userRuntimeConfig = await fetch(`${baseUrl}/api/config/runtime`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${reg.token}`,
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(userRuntimeConfig.status, 403);
 
     const me = await fetch(`${baseUrl}/api/auth/me`, {
       headers: { Authorization: `Bearer ${reg.token}` },

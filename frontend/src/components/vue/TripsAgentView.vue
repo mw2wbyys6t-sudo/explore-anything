@@ -9,7 +9,6 @@ import {
   saveTimbre,
   speakText,
   startVoiceRecognition,
-  stopSpeaking,
   type VoiceTimbreId,
 } from '../../utils/voiceEngine';
 

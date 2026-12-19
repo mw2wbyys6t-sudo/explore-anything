@@ -68,6 +68,15 @@ function requireAuth(req: Request, res: Response): number | null {
 export function createV1Router(): Router {
   const router = Router();
 
+  router.use('/admin', (req, res, next) => {
+    if (!requireAuth(req, res)) return;
+    if (req.user?.role !== 'admin') {
+      res.status(403).json({ error: '需要管理员权限' });
+      return;
+    }
+    next();
+  });
+
   // ================== Auth ==================
   router.post('/auth/register', (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
@@ -128,13 +137,12 @@ export function createV1Router(): Router {
   });
 
   router.post('/auth/demo', (req, res) => {
-    const role = req.body?.role === 'commercial' ? 'commercial' : req.body?.role === 'admin' ? 'admin' : 'explorer';
-    const email =
-      role === 'commercial'
-        ? 'merchant@qianyu.map'
-        : role === 'admin'
-          ? 'admin@citymate.app'
-          : 'explorer@qianyu.map';
+    if (req.body?.role === 'admin') {
+      res.status(403).json({ error: '管理员账号必须使用密码登录' });
+      return;
+    }
+    const role = req.body?.role === 'commercial' ? 'commercial' : 'explorer';
+    const email = role === 'commercial' ? 'merchant@qianyu.map' : 'explorer@qianyu.map';
     const found = findUserRecordByEmail(email);
     if (!found) {
       res.status(404).json({ error: '演示账号未初始化' });
@@ -891,6 +899,13 @@ export function createV1Router(): Router {
     if (!uid) return;
     const convId = Number(req.params.id);
     const db = getDb();
+    const conversation = db.prepare('SELECT participant_ids_json FROM conversations WHERE id = ?').get(convId) as
+      | { participant_ids_json: string }
+      | undefined;
+    if (!conversation || !(JSON.parse(conversation.participant_ids_json) as number[]).includes(uid)) {
+      res.status(404).json({ error: '会话不存在或无权访问' });
+      return;
+    }
     const rows = db
       .prepare(
         `SELECT m.id, m.sender_id, m.content, m.msg_type, m.created_at, u.display_name
@@ -922,12 +937,19 @@ export function createV1Router(): Router {
     const uid = requireAuth(req, res);
     if (!uid) return;
     const convId = Number(req.params.id);
-    const content = String(req.body?.content || '').trim();
-    if (!content) {
-      res.status(400).json({ error: '消息内容不能为空' });
+    const db = getDb();
+    const conversation = db.prepare('SELECT participant_ids_json FROM conversations WHERE id = ?').get(convId) as
+      | { participant_ids_json: string }
+      | undefined;
+    if (!conversation || !(JSON.parse(conversation.participant_ids_json) as number[]).includes(uid)) {
+      res.status(404).json({ error: '会话不存在或无权访问' });
       return;
     }
-    const db = getDb();
+    const content = String(req.body?.content || '').trim();
+    if (!content || content.length > 5000) {
+      res.status(400).json({ error: '消息内容应为 1 至 5000 字符' });
+      return;
+    }
     const now = new Date().toISOString();
     const r = db
       .prepare('INSERT INTO messages (conversation_id, sender_id, content, msg_type, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -1336,6 +1358,8 @@ export function createV1Router(): Router {
   });
 
   router.post('/community/comments', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
     const b = req.body || {};
     const targetType = String(b.targetType || '').trim();
     const targetId = String(b.targetId || '').trim();
@@ -1344,7 +1368,6 @@ export function createV1Router(): Router {
       res.status(400).json({ error: '评论内容不能为空' });
       return;
     }
-    const uid = req.user?.id ?? 1;
     const comment = addCommunityComment({
       targetType,
       targetId,

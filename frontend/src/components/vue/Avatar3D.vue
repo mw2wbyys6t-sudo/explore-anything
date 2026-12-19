@@ -191,7 +191,7 @@ function lerpVal(cur: number, target: number, alpha = 0.16) {
   return cur + (target - cur) * alpha;
 }
 
-function setRot(node: Any, tx: number, ty: number, tz: number, alpha = 0.16) {
+function setRot(node: THREE.Object3D | null, tx: number, ty: number, tz: number, alpha = 0.16) {
   if (!node) return;
   node.rotation.x = lerpVal(node.rotation.x, tx, alpha);
   node.rotation.y = lerpVal(node.rotation.y, ty, alpha);

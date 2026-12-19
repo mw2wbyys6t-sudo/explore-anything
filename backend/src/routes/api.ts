@@ -188,6 +188,14 @@ apiRouter.get('/config', (_req, res) => {
 });
 
 apiRouter.post('/config/runtime', async (req, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: '请先登录' });
+    return;
+  }
+  if (req.user.role !== 'admin') {
+    res.status(403).json({ error: '需要管理员权限' });
+    return;
+  }
   const body = (req.body || {}) as {
     amapWebKey?: string;
     amapJsKey?: string;

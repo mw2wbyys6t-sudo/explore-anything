@@ -58,7 +58,7 @@ async function syncUser() {
 }
 
 onMounted(async () => {
-  config.value = await api.getRuntimeConfig().catch(() => null);
+  config.value = await api.getConfig().catch(() => null);
   if (getStoredToken()) {
     const me = await api.authMe().catch(() => null);
     if (me?.authenticated && me.user) {
