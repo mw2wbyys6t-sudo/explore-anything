@@ -131,11 +131,13 @@ async function runAgent(text: string) {
 async function saveTrip() {
   if (!agentResult.value?.suggestedTrip) return;
   try {
+    const start = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+    const end = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
     await v1Api.createTrip({
       title: agentResult.value.suggestedTrip.title,
       city: agentResult.value.suggestedTrip.city,
-      startDate: '2026-12-20',
-      endDate: '2026-12-21',
+      startDate: start,
+      endDate: end,
       budget: agentResult.value.suggestedTrip.budget,
       preferences: agentResult.value.extractedNeeds?.interests ?? [],
       transportMode: agentResult.value.suggestedTrip.transportMode,

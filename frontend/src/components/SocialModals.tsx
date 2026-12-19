@@ -113,7 +113,9 @@ export const CreateActivityModal: React.FC<{
   const [description, setDescription] = useState('');
   const [capacity, setCapacity] = useState(6);
   const [budget, setBudget] = useState(60);
-  const [startTime, setStartTime] = useState('2026-12-20 15:00');
+  const [startTime, setStartTime] = useState(
+    () => `${new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)} 15:00`
+  );
   const [error, setError] = useState('');
 
   if (!open) return null;

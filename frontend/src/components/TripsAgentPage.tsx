@@ -71,11 +71,13 @@ export const TripsAgentPage: React.FC<TripsAgentPageProps> = ({
   const handleSaveAiTrip = async () => {
     if (!requireLogin() || !agentResult?.suggestedTrip) return;
     try {
+      const start = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+      const end = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
       await v1Api.createTrip({
         title: agentResult.suggestedTrip.title,
         city: agentResult.suggestedTrip.city,
-        startDate: '2026-12-20',
-        endDate: '2026-12-21',
+        startDate: start,
+        endDate: end,
         budget: agentResult.suggestedTrip.budget,
         preferences: agentResult.extractedNeeds?.interests ?? [],
         transportMode: agentResult.suggestedTrip.transportMode,
@@ -95,11 +97,13 @@ export const TripsAgentPage: React.FC<TripsAgentPageProps> = ({
     e.preventDefault();
     if (!requireLogin() || !newTitle.trim()) return;
     try {
+      const start = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+      const end = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
       await v1Api.createTrip({
         title: newTitle.trim(),
         city,
-        startDate: '2026-12-20',
-        endDate: '2026-12-21',
+        startDate: start,
+        endDate: end,
         budget: newBudget,
         transportMode: 'transit',
         source: 'manual',

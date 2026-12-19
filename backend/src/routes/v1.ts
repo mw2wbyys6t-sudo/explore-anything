@@ -412,8 +412,8 @@ export function createV1Router(): Router {
       address: String(b.address || b.placeName),
       lng: Number(b.lng || 120.1551),
       lat: Number(b.lat || 30.2588),
-      startTime: String(b.startTime || '2026-12-20 14:00'),
-      endTime: String(b.endTime || '2026-12-20 17:30'),
+      startTime: String(b.startTime || `${new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)} 14:00`),
+      endTime: String(b.endTime || `${new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)} 17:30`),
       capacity: Number(b.capacity || 6),
       budgetPerPerson: Number(b.budgetPerPerson || 50),
       conditions: String(b.conditions || '友善守时，AA制'),
@@ -621,8 +621,8 @@ export function createV1Router(): Router {
     const trip = createTripRecord(uid, {
       title: String(b.title),
       city: String(b.city),
-      startDate: String(b.startDate || '2026-12-20'),
-      endDate: String(b.endDate || '2026-12-21'),
+      startDate: String(b.startDate || new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)),
+      endDate: String(b.endDate || new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)),
       budget: Number(b.budget || 800),
       preferences: Array.isArray(b.preferences) ? b.preferences : [],
       transportMode: b.transportMode || 'transit',
@@ -1050,7 +1050,7 @@ export function createV1Router(): Router {
         String(b.title || '到店消费立减券'),
         String(b.discountText || '满50减10'),
         merchant.city,
-        String(b.validUntil || '2026-12-31'),
+        String(b.validUntil || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)),
         Number(b.totalCount || 100),
         now
       );
