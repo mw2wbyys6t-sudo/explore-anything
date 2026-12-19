@@ -120,8 +120,10 @@ export async function runCityMateAgent(input: {
       history,
     });
     const sourceTags = mem.favoriteTags.length || mem.customNotes.length ? ['长期记忆'] : [];
-    appendAgentChatTurn(userId, 'user', input.message, needs.city);
-    appendAgentChatTurn(userId, 'assistant', reply, needs.city, sourceTags);
+    if (userId !== undefined) {
+      appendAgentChatTurn(userId, 'user', input.message, needs.city);
+      appendAgentChatTurn(userId, 'assistant', reply, needs.city, sourceTags);
+    }
     return {
       reply,
       toolTraces: traces,

@@ -8,7 +8,9 @@ export type IntelCategory =
   | 'dev_tool'
   | 'industry_biz'
   | 'design_media'
-  | 'policy_grant';
+  | 'policy_grant'
+  | 'city_art'
+  | 'local_food';
 
 export interface IntelItem {
   id: number;
@@ -92,6 +94,17 @@ export function initIntelSchema(): void {
       ALTER TABLE ai_intel_items ADD COLUMN lat REAL;
     `);
   }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_intel_vault (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL DEFAULT 0,
+      intel_id INTEGER NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      UNIQUE(user_id, intel_id)
+    );
+  `);
 
   seedInitialIntel();
 }
@@ -443,6 +456,110 @@ function seedInitialIntel(): void {
       0,
       0,
     ],
+    [
+      'city_art',
+      '上海西岸美术馆 · 国际当代艺术与先锋建筑展区',
+      '沿黄浦江徐汇滨江分布的艺术集群，常年举办蓬皮杜合作展、摄影双年展与建筑装置展，适合看展与扫街。',
+      '西岸美术馆',
+      'https://www.westbund.com/',
+      ['当代艺术', '摄影看展', '上海'],
+      '上海 · 徐汇滨江艺术带',
+      '上海',
+      '西岸美术馆',
+      121.4648,
+      31.1753,
+    ],
+    [
+      'city_art',
+      '北京 798 艺术区 · 画廊集群与独立出版书店',
+      '包豪斯风格老厂房改造的先锋艺术社区，汇集画廊、独立摄影空间、黑胶唱片与周末市集。',
+      '798艺术区',
+      'https://www.798art.org/',
+      ['画廊展览', '独立出版', '北京'],
+      '北京 · 朝阳酒仙桥',
+      '北京',
+      '798艺术区',
+      116.4957,
+      39.9844,
+    ],
+    [
+      'city_art',
+      '杭州良渚文化艺术中心（大屋顶）· 剧场/樱花/书屋',
+      '安藤忠雄设计的清水混凝土文化空间，兼具晓书馆、艺术展览、独立电影放映与草坪音乐会。',
+      '大屋顶文化',
+      'https://www.liangzhuculture.com/',
+      ['建筑美学', '独立书店', '杭州'],
+      '杭州 · 良渚文化村',
+      '杭州',
+      '良渚文化艺术中心',
+      120.0258,
+      30.3693,
+    ],
+    [
+      'city_art',
+      '成都东郊记忆 · 工业遗址演出与潮流展演基地',
+      '由老工业厂房转型而来的音乐、戏剧、动漫快闪与摄影打卡地标，周末常有 Livehouse 与创意市集。',
+      '东郊记忆',
+      'https://www.cdmemory.com/',
+      ['Livehouse', '工业风摄影', '成都'],
+      '成都 · 成华区东郊',
+      '成都',
+      '东郊记忆',
+      104.1228,
+      30.6685,
+    ],
+    [
+      'local_food',
+      '杭州北山街与保俶塔 · 日落机位与独立手冲咖啡带',
+      '西湖西北岸的梧桐林荫老街，傍晚光线绝佳，沿途藏有多家安静可办公的独立咖啡馆与老洋房书吧。',
+      '栖境实地挖掘',
+      'https://ditu.amap.com/search?query=北山街咖啡',
+      ['手冲咖啡', '日落摄影', '杭州'],
+      '杭州 · 西湖西北岸',
+      '杭州',
+      '北山街',
+      120.1456,
+      30.2591,
+    ],
+    [
+      'local_food',
+      '成都玉林西路与芳草街 · 老社区咖啡与独立小酒馆',
+      '烟火气与文艺感并存的老居民区街巷，聚集了大量独立精品咖啡、精酿酒馆、黑胶店与本地小吃。',
+      '栖境实地挖掘',
+      'https://ditu.amap.com/search?query=玉林西路咖啡',
+      ['社区咖啡', '精酿小酒馆', '成都'],
+      '成都 · 武侯区玉林',
+      '成都',
+      '玉林西路',
+      104.0558,
+      30.6311,
+    ],
+    [
+      'local_food',
+      '深圳南头古城 · 岭南老街与设计师买手店聚落',
+      '融合历史城墙与现代设计的城市更新街区，涵盖独立咖啡、甜品烘焙、非遗手作与小型设计展厅。',
+      '栖境实地挖掘',
+      'https://ditu.amap.com/search?query=南头古城',
+      ['城市漫游', '设计买手店', '深圳'],
+      '深圳 · 南山区',
+      '深圳',
+      '南头古城',
+      113.9225,
+      22.5396,
+    ],
+    [
+      'local_food',
+      '广州东山口 · 民国红砖洋房与独立买手/咖啡街区',
+      '广州最具代表性的老洋房街区，集中了大量本土设计品牌、胶片冲扫店、艺术画廊与社区咖啡。',
+      '栖境实地挖掘',
+      'https://ditu.amap.com/search?query=东山口',
+      ['洋房扫街', '胶片摄影', '广州'],
+      '广州 · 越秀区',
+      '广州',
+      '东山口',
+      113.2961,
+      23.1235,
+    ],
   ];
   for (const [cat, title, summary, source, url, tags, highlight, city, placeName, lng, lat] of geoSeeds) {
     insGeo.run(cat, title, summary, source, url, JSON.stringify(tags), highlight, city, placeName, lng || null, lat || null, now);
@@ -629,3 +746,63 @@ export function startDailyIntelScheduler(): void {
       .catch(() => {});
   }, ONE_DAY_MS);
 }
+
+export interface VaultItem extends IntelItem {
+  vaultId: number;
+  note: string;
+  savedAt: string;
+}
+
+export function listVaultItems(userId: number): VaultItem[] {
+  initIntelSchema();
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT v.id AS vault_id, v.note, v.created_at AS saved_at, i.*
+       FROM user_intel_vault v
+       JOIN ai_intel_items i ON i.id = v.intel_id
+       WHERE v.user_id = ?
+       ORDER BY v.id DESC`
+    )
+    .all(userId) as Array<Record<string, unknown>>;
+
+  return rows.map((r) => ({
+    vaultId: Number(r.vault_id),
+    note: String(r.note || ''),
+    savedAt: String(r.saved_at),
+    id: Number(r.id),
+    category: r.category as IntelCategory,
+    title: String(r.title),
+    summary: String(r.summary),
+    sourceName: String(r.source_name),
+    url: String(r.url),
+    tags: JSON.parse(String(r.tags_json || '[]')),
+    highlight: String(r.highlight || ''),
+    city: r.city ? String(r.city) : undefined,
+    placeName: r.place_name ? String(r.place_name) : undefined,
+    lng: r.lng != null ? Number(r.lng) : undefined,
+    lat: r.lat != null ? Number(r.lat) : undefined,
+    isLive: Number(r.is_live) === 1,
+    createdAt: String(r.created_at),
+  }));
+}
+
+export function addToVault(userId: number, intelId: number, note = ''): boolean {
+  initIntelSchema();
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO user_intel_vault (user_id, intel_id, note, created_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id, intel_id) DO UPDATE SET note = excluded.note, created_at = excluded.created_at`
+  ).run(userId, intelId, note.trim(), now);
+  return true;
+}
+
+export function removeFromVault(userId: number, intelId: number): boolean {
+  initIntelSchema();
+  const db = getDb();
+  db.prepare('DELETE FROM user_intel_vault WHERE user_id = ? AND intel_id = ?').run(userId, intelId);
+  return true;
+}
+

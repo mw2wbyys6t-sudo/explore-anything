@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import CommunityComments from './CommunityComments.vue';
 
@@ -7,6 +7,8 @@ const openCommentId = ref<number | null>(null);
 
 type IntelCat =
   | 'all'
+  | 'city_art'
+  | 'local_food'
   | 'ai_contest'
   | 'opc_community'
   | 'free_api'
@@ -21,14 +23,7 @@ const emit = defineEmits<{
 
 interface IntelItem {
   id: number;
-  category:
-    | 'ai_contest'
-    | 'opc_community'
-    | 'free_api'
-    | 'dev_tool'
-    | 'industry_biz'
-    | 'design_media'
-    | 'policy_grant';
+  category: Exclude<IntelCat, 'all'>;
   title: string;
   summary: string;
   sourceName: string;
@@ -41,11 +36,16 @@ interface IntelItem {
   lat?: number;
   isLive: boolean;
   createdAt: string;
+  savedAt?: string;
 }
 
+const viewMode = ref<'radar' | 'vault'>('radar');
 const activeCat = ref<IntelCat>('all');
+const activeCity = ref<string>('全部');
 const query = ref('');
 const items = ref<IntelItem[]>([]);
+const vaultItems = ref<IntelItem[]>([]);
+const vaultIds = ref<Set<number>>(new Set());
 const statusMsg = ref('');
 const showSubmit = ref(false);
 
@@ -54,8 +54,12 @@ const newUrl = ref('');
 const newCat = ref<Exclude<IntelCat, 'all'>>('free_api');
 const newSummary = ref('');
 
+const CITIES = ['全部', '杭州', '上海', '北京', '成都', '广州', '深圳'];
+
 const TABS: Array<{ id: IntelCat; label: string }> = [
   { id: 'all', label: '全部情报' },
+  { id: 'city_art', label: '城市艺术与展览' },
+  { id: 'local_food', label: '隐藏好店与摄影地标' },
   { id: 'industry_biz', label: '全行业展会与商机' },
   { id: 'design_media', label: '设计 / 文创 / 新媒体' },
   { id: 'policy_grant', label: '创业补贴与政策' },
@@ -66,6 +70,8 @@ const TABS: Array<{ id: IntelCat; label: string }> = [
 ];
 
 const CAT_LABELS: Record<string, string> = {
+  city_art: '城市艺术',
+  local_food: '好店地标',
   ai_contest: 'AI 赛事',
   opc_community: 'OPC 社区',
   free_api: '免费 API',
@@ -76,6 +82,44 @@ const CAT_LABELS: Record<string, string> = {
 };
 
 const syncLabel = ref('每日自动抓取 · 保留近 7 天');
+
+const displayedItems = computed(() => {
+  const source = viewMode.value === 'vault' ? vaultItems.value : items.value;
+  return source.filter((item) => {
+    if (viewMode.value === 'vault' && activeCat.value !== 'all' && item.category !== activeCat.value) return false;
+    if (activeCity.value !== '全部' && item.city !== activeCity.value) return false;
+    if (viewMode.value === 'vault' && query.value.trim()) {
+      const q = query.value.trim().toLowerCase();
+      const hay = `${item.title} ${item.summary} ${item.sourceName} ${item.city || ''} ${item.tags.join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+});
+
+async function loadVault() {
+  try {
+    const res = await v1Api.listIntelVault();
+    vaultItems.value = (res.items || []) as unknown as IntelItem[];
+    vaultIds.value = new Set(res.ids || []);
+  } catch {
+    // ignore
+  }
+}
+
+async function toggleVault(item: IntelItem) {
+  const saved = vaultIds.value.has(item.id);
+  try {
+    const res = saved
+      ? await v1Api.removeIntelFromVault(item.id)
+      : await v1Api.saveIntelToVault(item.id);
+    vaultItems.value = (res.items || []) as unknown as IntelItem[];
+    vaultIds.value = new Set(res.ids || []);
+    statusMsg.value = saved ? `已从收容箱移除「${item.title}」` : `已收藏至收容箱「${item.title}」`;
+  } catch {
+    statusMsg.value = '收藏状态更新失败，请稍后重试';
+  }
+}
 
 async function load() {
   try {
@@ -111,8 +155,13 @@ async function submitIntel() {
   await load();
 }
 
-onMounted(load);
-watch([activeCat, query], load);
+onMounted(() => {
+  void load();
+  void loadVault();
+});
+watch([activeCat, query], () => {
+  if (viewMode.value === 'radar') void load();
+});
 </script>
 
 <template>
@@ -131,6 +180,24 @@ watch([activeCat, query], load);
         </p>
       </div>
       <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+        <button
+          type="button"
+          :class="viewMode === 'radar' ? 'glass-btn-primary' : 'glass-btn-secondary'"
+          @click="viewMode = 'radar'"
+        >
+          情报雷达
+        </button>
+        <button
+          type="button"
+          :class="viewMode === 'vault' ? 'glass-btn-primary' : 'glass-btn-secondary'"
+          style="display: inline-flex; align-items: center; gap: 6px"
+          @click="viewMode = 'vault'"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+          </svg>
+          我的收容箱 ({{ vaultIds.size }})
+        </button>
         <span class="glass-pill" style="cursor: default; font-size: 12px; color: #047857; background: rgba(236, 253, 245, 0.85)">
           {{ syncLabel }}
         </span>
@@ -147,6 +214,8 @@ watch([activeCat, query], load);
     <form v-if="showSubmit" class="glass-panel" style="padding: 18px; margin-bottom: 18px; display: grid; gap: 10px" @submit.prevent="submitIntel">
       <div class="cm-intel-filter-grid">
         <select v-model="newCat" class="glass-select">
+          <option value="city_art">城市艺术与展览</option>
+          <option value="local_food">隐藏好店与摄影地标</option>
           <option value="free_api">免费 AI API 渠道</option>
           <option value="ai_contest">AI 比赛与黑客松</option>
           <option value="opc_community">OPC 独立开发者社区</option>
@@ -160,6 +229,22 @@ watch([activeCat, query], load);
         <button type="submit" class="glass-btn-primary">提交收录</button>
       </div>
     </form>
+
+    <!-- City Filter (Map-centric) -->
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px">
+      <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted)">地图城市筛选：</span>
+      <button
+        v-for="c in CITIES"
+        :key="c"
+        type="button"
+        class="glass-pill"
+        :style="activeCity === c ? { background: 'var(--accent-sapphire)', color: '#fff', borderColor: 'transparent' } : {}"
+        style="padding: 4px 12px; font-size: 12px"
+        @click="activeCity = c"
+      >
+        {{ c }}
+      </button>
+    </div>
 
     <!-- Category Tabs & Search -->
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px">
@@ -179,22 +264,46 @@ watch([activeCat, query], load);
         v-model="query"
         class="glass-input"
         style="width: 240px"
-        placeholder="搜索比赛、免费API、社区..."
+        placeholder="搜索艺术展、好店、比赛、API..."
       />
     </div>
 
+    <!-- Empty Vault State -->
+    <div v-if="displayedItems.length === 0" class="glass-panel" style="padding: 36px 20px; text-align: center; color: var(--ink-secondary)">
+      <div style="font-size: 15px; font-weight: 700; margin-bottom: 6px">
+        {{ viewMode === 'vault' ? '收容箱还是空的' : '当前筛选下暂无情报' }}
+      </div>
+      <div style="font-size: 13px; color: var(--ink-muted)">
+        {{ viewMode === 'vault' ? '在情报雷达中点击「收藏」，就能把对你有用的地点、展览、活动和工具长期收容到这里。' : '试试切换其他城市或清空关键词。' }}
+      </div>
+    </div>
+
     <!-- Intel Cards -->
-    <div class="glass-grid-3">
+    <div v-else class="glass-grid-3">
       <div
-        v-for="item in items"
+        v-for="item in displayedItems"
         :key="item.id"
         class="glass-panel"
         style="padding: 18px; display: flex; flex-direction: column; gap: 10px"
       >
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
           <span class="glass-tag blue">{{ CAT_LABELS[item.category] || item.category }}</span>
-          <span v-if="item.isLive" class="glass-tag green">LIVE 实时抓取</span>
-          <span v-else class="glass-tag amber">{{ item.highlight || item.sourceName }}</span>
+          <div style="display: flex; gap: 6px; align-items: center">
+            <span v-if="item.isLive" class="glass-tag green">LIVE 实时抓取</span>
+            <span v-else class="glass-tag amber">{{ item.highlight || item.sourceName }}</span>
+            <button
+              type="button"
+              class="glass-pill"
+              :style="vaultIds.has(item.id) ? { background: 'rgba(37,99,235,0.14)', color: '#1d4ed8', borderColor: 'rgba(37,99,235,0.35)' } : {}"
+              style="padding: 3px 9px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px"
+              @click="toggleVault(item)"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" :fill="vaultIds.has(item.id) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+              </svg>
+              {{ vaultIds.has(item.id) ? '已收容' : '收藏' }}
+            </button>
+          </div>
         </div>
         <strong style="font-size: 15px; line-height: 1.4">{{ item.title }}</strong>
         <p style="margin: 0; font-size: 13px; color: var(--ink-secondary); line-height: 1.6">
@@ -221,7 +330,7 @@ watch([activeCat, query], load);
               style="padding: 5px 10px; font-size: 12px"
               @click="emit('openOnMap', { city: item.city!, placeName: item.placeName || item.title, lng: item.lng!, lat: item.lat! })"
             >
-              地图查看
+              地图定位
             </button>
             <a
               :href="item.url"

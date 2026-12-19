@@ -6,6 +6,9 @@ import {
   listIntelItems,
   refreshLiveIntel,
   type IntelCategory,
+  listVaultItems,
+  addToVault,
+  removeFromVault,
 } from '../intelHub.js';
 import { synthesizeNeuralSpeech } from '../voiceTts.js';
 import {
@@ -1232,6 +1235,34 @@ export function createV1Router(): Router {
       highlight: String(b.highlight || '开发者投稿'),
     });
     res.status(201).json({ item });
+  });
+
+  // ================== Intel Vault (收容箱) ==================
+  router.get('/intel/vault', (req, res) => {
+    const uid = req.user?.id ?? 0;
+    const items = listVaultItems(uid);
+    res.json({ items, ids: items.map((i) => i.id) });
+  });
+
+  router.post('/intel/vault', (req, res) => {
+    const uid = req.user?.id ?? 0;
+    const intelId = Number(req.body?.intelId);
+    const note = typeof req.body?.note === 'string' ? req.body.note : '';
+    if (!Number.isFinite(intelId) || intelId <= 0) {
+      res.status(400).json({ error: '无效的情报 ID' });
+      return;
+    }
+    addToVault(uid, intelId, note);
+    const items = listVaultItems(uid);
+    res.status(201).json({ items, ids: items.map((i) => i.id) });
+  });
+
+  router.delete('/intel/vault/:intelId', (req, res) => {
+    const uid = req.user?.id ?? 0;
+    const intelId = Number(req.params.intelId);
+    removeFromVault(uid, intelId);
+    const items = listVaultItems(uid);
+    res.json({ items, ids: items.map((i) => i.id) });
   });
 
   // ================== Neural Voice TTS ==================

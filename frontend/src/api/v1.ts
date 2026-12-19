@@ -332,6 +332,17 @@ export const v1Api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  listIntelVault: () =>
+    v1Fetch<{ items: Array<Record<string, unknown>>; ids: number[] }>('/api/v1/intel/vault'),
+  saveIntelToVault: (intelId: number, note = '') =>
+    v1Fetch<{ items: Array<Record<string, unknown>>; ids: number[] }>('/api/v1/intel/vault', {
+      method: 'POST',
+      body: JSON.stringify({ intelId, note }),
+    }),
+  removeIntelFromVault: (intelId: number) =>
+    v1Fetch<{ items: Array<Record<string, unknown>>; ids: number[] }>(`/api/v1/intel/vault/${intelId}`, {
+      method: 'DELETE',
+    }),
 
   // Comprehensive Analysis & Personalized Recommendations
   comprehensiveAnalysis: (payload: {
