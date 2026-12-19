@@ -110,6 +110,37 @@ export async function runCityMateAgent(input: {
   const traces: AgentToolTrace[] = [];
   const warnings: string[] = userId === undefined ? ['访客对话不会保存历史或长期偏好，登录后可使用个人记忆。'] : [];
 
+  const casualIntent = detectCasualIntent(input.message);
+  if (casualIntent) {
+    const reply = await buildCasualReply({
+      intent: casualIntent,
+      message: input.message,
+      city: needs.city,
+      mem,
+      history,
+    });
+    const sourceTags = mem.favoriteTags.length || mem.customNotes.length ? ['长期记忆'] : [];
+    appendAgentChatTurn(userId, 'user', input.message, needs.city);
+    appendAgentChatTurn(userId, 'assistant', reply, needs.city, sourceTags);
+    return {
+      reply,
+      toolTraces: traces,
+      extractedNeeds: {
+        city: needs.city,
+        days: needs.days,
+        budget: needs.budget,
+        interests: mem.favoriteTags.length ? mem.favoriteTags : needs.interests,
+        transport: needs.transport,
+        wantPartners: needs.wantPartners,
+      },
+      matchedActivities: [],
+      matchedPartners: [],
+      warnings,
+      memorySnapshot: mem,
+      knowledgeSources: sourceTags,
+    } as AgentChatResponse;
+  }
+
   const isMemoryQuery = /记住|记得|我的偏好|我喜欢什么|我讨厌|我习惯/.test(input.message) && !/行程|玩\d*天|路线|规划/.test(input.message);
   const isTripPlanQuery = /行程|玩.{0,3}[天日]|路线|规划|攻略|两日|三日|一日游|安排/.test(input.message);
 
@@ -382,6 +413,93 @@ export async function runCityMateAgent(input: {
     memorySnapshot: mem,
     knowledgeSources,
   } as AgentChatResponse;
+}
+
+type CasualIntent = 'greeting' | 'identity' | 'thanks' | 'goodbye' | 'mood';
+
+function detectCasualIntent(raw: string): CasualIntent | null {
+  const msg = raw.trim().toLowerCase();
+  if (!msg || msg.length > 24) return null;
+  if (/行程|路线|规划|攻略|推荐|咖啡|美食|景点|天气|活动|比赛|api|记住|记得|喜欢|讨厌|习惯|预算/.test(msg)) {
+    return null;
+  }
+  if (/^(你好|您好|嗨|哈喽|hello|hi|hey|早|早安|早上好|中午好|下午好|晚上好|在吗|在不在|有人吗|喂)[呀啊哦吗呢!！。.~～?？]*$/.test(msg)) {
+    return 'greeting';
+  }
+  if (/^(你是谁|你叫什么|你叫啥|你能做什么|你会什么|你可以干嘛|怎么用|介绍一下自己)[呀啊哦呢吗?？!！。.]*$/.test(msg)) {
+    return 'identity';
+  }
+  if (/^(谢谢|谢啦|感谢|多谢|辛苦了|太好了|真不错|不错|挺好的|很棒|赞|好的|好哒|行|没问题|嗯嗯|收到)[呀啊哦呢!！。.~～]*$/.test(msg)) {
+    return 'thanks';
+  }
+  if (/^(拜拜|再见|晚安|回头见|下次聊|bye)[呀啊哦呢!！。.~～]*$/.test(msg)) {
+    return 'goodbye';
+  }
+  if (/^(你怎么样|今天怎么样|好无聊|无聊|好累|有点累|开心|心情不错)[呀啊哦呢吗?？!！。.]*$/.test(msg)) {
+    return 'mood';
+  }
+  return null;
+}
+
+async function buildCasualReply(ctx: {
+  intent: CasualIntent;
+  message: string;
+  city: string;
+  mem: AgentUserMemory;
+  history: Array<{ role: 'user' | 'assistant'; content: string }>;
+}): Promise<string> {
+  const cfg = getConfig();
+  if (cfg.llmApiKey) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`${cfg.llmBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.llmApiKey}`,
+        },
+        body: JSON.stringify({
+          model: cfg.llmModel,
+          temperature: 0.7,
+          messages: [
+            {
+              role: 'system',
+              content: `你是栖境·CityMate 的城市探索伙伴「栖伴」。现在用户只是在和你打招呼或闲聊，请用自然、温暖、像朋友一样的口吻简短回复，不要使用列表、方括号标题或机械化模板。当前城市：${ctx.city}。${ctx.mem.favoriteTags.length ? `你记得用户喜欢：${ctx.mem.favoriteTags.slice(0, 3).join('、')}。` : ''}`,
+            },
+            ...ctx.history.slice(-6).map((h) => ({ role: h.role, content: h.content })),
+            { role: 'user', content: ctx.message },
+          ],
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+        const txt = json.choices?.[0]?.message?.content?.trim();
+        if (txt) return txt;
+      }
+    } catch {
+      // fall through to warm natural fallback
+    }
+  }
+
+  const prefHint = ctx.mem.favoriteTags.length
+    ? `我还记得你平时喜欢${ctx.mem.favoriteTags.slice(0, 2).join('和')}，`
+    : '';
+
+  switch (ctx.intent) {
+    case 'greeting':
+      return `你好呀，我在呢！${prefHint}今天在${ctx.city}想随便逛逛、找个安静的店坐坐，还是只是想找我聊聊天？`;
+    case 'identity':
+      return `我是栖境的本地向导「栖伴」呀。你可以把我当成一个熟悉${ctx.city}的朋友：平时聊聊天、记下你的口味和习惯、查好去处、看最近有什么好玩的活动和比赛，或者想出门时帮你把路线排好，都可以直接跟我说。`;
+    case 'thanks':
+      return `不客气呀，能帮到你就很开心。后面想到什么去处或者想微调计划，随时喊我。`;
+    case 'goodbye':
+      return `好嘞，先去忙吧！下次想在${ctx.city}找点新意思，随时回来找我。`;
+    case 'mood':
+      return `我这边状态一直不错呀。要是觉得有点闷或累了，要不要出去透透气？我可以根据你现在的心情，帮你挑个不用赶路、舒服待着的地方。`;
+  }
 }
 
 async function buildKnowledgeMemoryAnswer(ctx: {
