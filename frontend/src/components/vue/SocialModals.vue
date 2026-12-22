@@ -19,6 +19,7 @@ const emit = defineEmits<{
   (e: 'closeCreate'): void;
   (e: 'closeMessages'): void;
   (e: 'closeNotifications'): void;
+  (e: 'openVr', sceneId: string, title: string): void;
   (e: 'changed'): void;
 }>();
 
@@ -26,8 +27,24 @@ function errorMessage(err: unknown, fallback: string) {
   return err instanceof Error ? err.message : fallback;
 }
 
+const CITY_VR_MAP: Record<string, string> = {
+  杭州: 'hangzhou-westlake',
+  成都: 'chengdu-yulin',
+  上海: 'shanghai-westbund',
+  北京: 'beijing-798',
+};
+
+const CITY_CENTERS: Record<string, { lng: number; lat: number }> = {
+  杭州: { lng: 120.1551, lat: 30.2588 },
+  上海: { lng: 121.4737, lat: 31.2304 },
+  成都: { lng: 104.0668, lat: 30.657 },
+  北京: { lng: 116.4074, lat: 39.9042 },
+};
+
 const activity = ref<ActivityRecord | null>(null);
 const members = ref<ActivityMemberRecord[]>([]);
+const activityEta = ref<import('../../types').EtaModeItem[]>([]);
+const activityEtaLive = ref(false);
 const activityLoading = ref(false);
 const activityPending = ref(false);
 const activityError = ref('');
@@ -38,6 +55,8 @@ watch(() => props.activityId, async (id) => {
   const request = ++activityRequest;
   activity.value = null;
   members.value = [];
+  activityEta.value = [];
+  activityEtaLive.value = false;
   activityError.value = '';
   activityFeedback.value = '';
   activityLoading.value = id !== null;
@@ -47,6 +66,21 @@ watch(() => props.activityId, async (id) => {
     if (request !== activityRequest) return;
     activity.value = r.activity;
     members.value = r.members;
+    const orig = CITY_CENTERS[r.activity.city] ?? CITY_CENTERS['杭州'];
+    void v1Api
+      .getMultiModeEta({
+        origLng: orig.lng,
+        origLat: orig.lat,
+        destLng: r.activity.lng,
+        destLat: r.activity.lat,
+        city: r.activity.city,
+      })
+      .then((eta) => {
+        if (request !== activityRequest) return;
+        activityEta.value = eta.modes;
+        activityEtaLive.value = eta.hasLiveAmap;
+      })
+      .catch(() => {});
   } catch (err) {
     if (request === activityRequest) activityError.value = errorMessage(err, '无法加载活动详情');
   } finally {
@@ -323,8 +357,20 @@ async function markNotificationsRead() {
       <template v-if="activity">
         <h3 style="margin: 0 0 8px">{{ activity.title }}</h3>
         <p style="font-size: 13.5px; color: var(--ink-secondary); line-height: 1.6">{{ activity.description }}</p>
-        <div style="font-size: 12.5px; color: var(--ink-muted); margin-bottom: 12px">
-          地点：{{ activity.placeName }} · {{ activity.memberCount }}/{{ activity.capacity }} 人
+        <div style="font-size: 12.5px; color: var(--ink-muted); margin-bottom: 10px">
+          地点：{{ activity.placeName }} · {{ activity.memberCount }}/{{ activity.capacity }} 人 · 人均约 ¥{{ activity.budgetPerPerson || 0 }}
+        </div>
+        <div v-if="activityEta.length" style="padding: 10px; border-radius: 12px; background: rgba(239,246,255,0.75); margin-bottom: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px">
+            <strong>预计到达耗时（从{{ activity.city }}中心出发）</strong>
+            <span class="glass-tag" :class="activityEtaLive ? 'green' : 'amber'">{{ activityEtaLive ? '高德实时测算' : '路网估算' }}</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; font-size: 11.5px; text-align: center">
+            <div v-for="m in activityEta" :key="m.mode" style="padding: 5px; border-radius: 8px; background: rgba(255,255,255,0.8)">
+              <div style="color: var(--ink-muted)">{{ m.label }}</div>
+              <strong>{{ m.durationMinutes }} 分钟</strong>
+            </div>
+          </div>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px">
           <div v-for="m in members" :key="m.id" class="glass-pill" style="cursor: default">
@@ -332,9 +378,18 @@ async function markNotificationsRead() {
             <span>{{ m.nickname }}</span>
           </div>
         </div>
-        <button type="button" class="glass-btn-primary" :disabled="activityPending" @click="toggleActivityMembership">
-          {{ activityPending ? '正在处理…' : activity.joinedByMe ? '退出活动' : '立即申请加入' }}
-        </button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px">
+          <button type="button" class="glass-btn-primary" :disabled="activityPending" @click="toggleActivityMembership">
+            {{ activityPending ? '正在处理…' : activity.joinedByMe ? '退出活动' : '立即申请加入' }}
+          </button>
+          <button
+            type="button"
+            class="glass-btn-secondary"
+            @click="emit('openVr', CITY_VR_MAP[activity.city] || 'hangzhou-westlake', `${activity.placeName} · ${activity.title}`); emit('closeActivity')"
+          >
+            VR 实景先看看
+          </button>
+        </div>
         <CommunityComments
           target-type="activity"
           :target-id="String(activity.id)"

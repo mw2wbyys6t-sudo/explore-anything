@@ -422,4 +422,71 @@ export interface PublicMapUser {
   lat: number;
 }
 
+export interface EtaModeItem {
+  mode: 'walking' | 'bicycling' | 'transit' | 'driving';
+  label: string;
+  durationMinutes: number;
+  distanceMeters: number;
+  costEstimate: number;
+  source: 'amap' | 'estimate';
+}
+
+export interface RadarBlip {
+  id: string;
+  kind: 'user' | 'activity' | 'intel';
+  refId: number;
+  name: string;
+  subtitle: string;
+  category: string;
+  city: string;
+  lng: number;
+  lat: number;
+  distanceMeters: number;
+  bearingDeg: number;
+  statusText: string;
+  online: boolean;
+  isLivePresence: boolean;
+  avatarConfig?: AvatarConfig;
+  slotsLeft?: number;
+  capacity?: number;
+  budgetPerPerson?: number;
+  startTime?: string;
+  isVerified?: boolean;
+  sourceLabel: string;
+  vrSceneId: string;
+  eta: {
+    walkingMinutes: number;
+    bicyclingMinutes: number;
+    transitMinutes: number;
+    drivingMinutes: number;
+    recommendedMode: 'walking' | 'bicycling' | 'transit' | 'driving';
+    recommendedMinutes: number;
+    recommendedLabel: string;
+    source: 'estimate';
+  };
+}
+
+export interface UserPresenceInfo {
+  city: string;
+  lng?: number;
+  lat?: number;
+  statusText: string;
+  activityIntent?: string;
+  visible: boolean;
+  updatedAt: string;
+}
+
+export interface CityChatMessage {
+  id: number;
+  city: string;
+  channel: string;
+  userId: number;
+  nickname: string;
+  avatarConfig: AvatarConfig;
+  content: string;
+  msgType: 'text' | 'invite' | 'location';
+  createdAt: string;
+}
+
+
 

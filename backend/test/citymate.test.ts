@@ -11,7 +11,7 @@ import {
   recommendPartners,
   saveUserAvatarConfig,
 } from '../src/citymateDb.js';
-import { initDatabase } from '../src/db.js';
+import { getDb, initDatabase } from '../src/db.js';
 import { updateRuntimeConfig } from '../src/config.js';
 import { appendAgentChatTurn, learnPreferencesFromMessage, listAgentChatHistory } from '../src/agent/memoryStore.js';
 import { createApp } from '../src/index.js';
@@ -152,4 +152,74 @@ test('CityMate Avatar, Activity lifecycle, Matching, and Trip persistence work w
   });
   assert.ok(trip.id > 0);
   assert.ok(listTrips(1).some((t) => t.id === trip.id));
+
+  // Clean up test rows so live db stays clean
+  const db = getDb();
+  db.prepare('DELETE FROM activity_members WHERE activity_id = ?').run(act.id);
+  db.prepare('DELETE FROM activities WHERE id = ?').run(act.id);
+  db.prepare('DELETE FROM trip_stops WHERE trip_id = ?').run(trip.id);
+  db.prepare('DELETE FROM trips WHERE id = ?').run(trip.id);
 });
+
+test('实时雷达、多方式耗时估算与城市聊天室正常运作且保护隐私与鉴权', async () => {
+  initDatabase();
+  const { scanNearbyRadar, upsertUserPresence, getMultiModeEta, listCityChatMessages, postCityChatMessage } = await import('../src/radarHub.js');
+
+  const p = upsertUserPresence(1, {
+    city: '杭州',
+    lng: 120.1551,
+    lat: 30.2588,
+    statusText: '在西湖断桥拍照中',
+    visible: true,
+  });
+  assert.equal(p.visible, true);
+
+  const radar = scanNearbyRadar({ city: '杭州', origLng: 120.1551, origLat: 30.2588, radiusMeters: 10000 });
+  assert.ok(radar.blips.length >= 2);
+  assert.ok(radar.blips.some((b) => b.kind === 'activity'));
+  assert.ok(radar.blips.every((b) => b.eta.walkingMinutes >= 1 && b.eta.recommendedMinutes >= 1));
+
+  const eta = await getMultiModeEta({
+    origin: { lng: 120.1551, lat: 30.2588 },
+    destination: { lng: 120.1722, lat: 30.2368 },
+    city: '杭州',
+  });
+  assert.equal(eta.modes.length, 4);
+  assert.ok(eta.bestMode.durationMinutes >= 1);
+
+  const msg = postCityChatMessage({
+    userId: 1,
+    city: '杭州',
+    channel: '同频广场',
+    content: `单元测试实时消息-${Date.now()}`,
+  });
+  assert.ok(msg.id > 0);
+  const msgs = listCityChatMessages('杭州', '同频广场', 20);
+  assert.ok(msgs.some((m) => m.id === msg.id));
+
+  // Verify auth on write endpoints
+  const server = createApp().listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  const baseUrl = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+  try {
+    const unauthPresence = await fetch(`${baseUrl}/api/v1/radar/presence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city: '杭州', lng: 120.15, lat: 30.25 }),
+    });
+    assert.equal(unauthPresence.status, 401);
+    const unauthChat = await fetch(`${baseUrl}/api/v1/chatroom/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city: '杭州', channel: '同频广场', content: '未登录发言' }),
+    });
+    assert.equal(unauthChat.status, 401);
+    const db = (await import('../src/db.js')).getDb();
+    db.prepare('DELETE FROM city_chat_messages WHERE id = ?').run(msg.id);
+    db.prepare('DELETE FROM user_presence WHERE user_id = 1').run();
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+

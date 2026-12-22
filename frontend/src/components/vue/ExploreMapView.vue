@@ -7,6 +7,7 @@ import { getSavedTimbre, speakText, stopSpeaking } from '../../utils/voiceEngine
 import AnimeAvatar from './AnimeAvatar.vue';
 import Avatar3D from './Avatar3D.vue';
 import CommunityComments from './CommunityComments.vue';
+import NearbyRadarPanel from './NearbyRadarPanel.vue';
 
 /*
  * 漫游·地图 —— 高德开放平台能力集中展示：
@@ -18,6 +19,7 @@ import CommunityComments from './CommunityComments.vue';
 
 const props = defineProps<{
   city: string;
+  signedIn?: boolean;
   config: RuntimeConfigInfo | null;
   avatarConfig?: Partial<AvatarConfig> | null;
   focusTarget?: {
@@ -31,8 +33,27 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'openActivity', id: number): void;
   (e: 'openCreateActivity'): void;
+  (e: 'openVr', sceneId: string, title: string): void;
+  (e: 'requireLogin'): void;
   (e: 'consumeFocus'): void;
 }>();
+
+const showRadarOverlay = ref(false);
+const CITY_VR_MAP: Record<string, string> = {
+  杭州: 'hangzhou-westlake',
+  成都: 'chengdu-yulin',
+  上海: 'shanghai-westbund',
+  北京: 'beijing-798',
+};
+
+function quickEtaLabel(dest: { lng: number; lat: number }) {
+  const m = distance(origin.value, dest);
+  const road = Math.max(50, m * 1.24);
+  if (m <= 1200) return `步行约 ${Math.max(1, Math.round(road / 78))} 分钟`;
+  if (m <= 4200) return `骑行约 ${Math.max(1, Math.round(road / 235))} 分钟`;
+  if (m <= 12000) return `地铁约 ${Math.max(4, Math.round(road / 310) + 6)} 分钟`;
+  return `驾车约 ${Math.max(5, Math.round(road / 480) + 3)} 分钟`;
+}
 
 type Mode = 'explore' | 'social' | 'data';
 type RouteMode = 'walking' | 'bicycling' | 'driving' | 'transit';
@@ -906,6 +927,13 @@ onUnmounted(() => {
           </g>
         </template>
 
+        <!-- 当前位置雷达脉冲环（开启实时雷达时同步显示在地图上） -->
+        <g v-if="showRadarOverlay" style="pointer-events: none">
+          <circle :cx="proj(origin.lng, origin.lat).x" :cy="proj(origin.lng, origin.lat).y" r="46" fill="rgba(16,185,129,0.08)" stroke="rgba(16,185,129,0.45)" stroke-dasharray="6 4" stroke-width="1.5" />
+          <circle :cx="proj(origin.lng, origin.lat).x" :cy="proj(origin.lng, origin.lat).y" r="98" fill="rgba(37,99,235,0.05)" stroke="rgba(37,99,235,0.4)" stroke-dasharray="8 6" stroke-width="1.5" />
+          <circle :cx="proj(origin.lng, origin.lat).x" :cy="proj(origin.lng, origin.lat).y" r="158" fill="none" stroke="rgba(37,99,235,0.28)" stroke-dasharray="10 8" stroke-width="1.2" />
+        </g>
+
         <!-- 当前位置中心点 -->
         <circle :cx="proj(origin.lng, origin.lat).x" :cy="proj(origin.lng, origin.lat).y" r="8" fill="#10b981" stroke="#fff" stroke-width="2.5" />
         <text :x="proj(origin.lng, origin.lat).x + 12" :y="proj(origin.lng, origin.lat).y + 4" font-size="12" font-weight="700" fill="#047857" stroke="rgba(255,255,255,0.95)" stroke-width="3.5" paint-order="stroke">
@@ -921,11 +949,51 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 模式切换 -->
-    <div class="glass-panel cm-map-modes" style="position: absolute; top: 84px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 4px; display: flex; gap: 4px; border-radius: 999px">
+    <!-- 模式切换 + 实时雷达 / VR 快捷入口 -->
+    <div class="glass-panel cm-map-modes" style="position: absolute; top: 84px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 4px; display: flex; gap: 4px; border-radius: 999px; flex-wrap: nowrap; background: rgba(255,255,255,0.88); backdrop-filter: blur(14px)">
       <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'explore' }" @click="mapMode = 'explore'">找地方</button>
       <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'social' }" @click="mapMode = 'social'">看看谁在附近</button>
       <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'data' }" @click="mapMode = 'data'">哪儿最热闹</button>
+      <button
+        type="button"
+        class="glass-nav-btn"
+        :class="{ active: showRadarOverlay }"
+        style="color: #047857; font-weight: 700"
+        @click="showRadarOverlay = !showRadarOverlay"
+      >
+        实时雷达
+      </button>
+      <button
+        type="button"
+        class="glass-nav-btn"
+        style="color: #1d4ed8; font-weight: 700"
+        @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', selectedPoi?.name || `${city}实景全景`)"
+      >
+        VR 实景
+      </button>
+    </div>
+
+    <!-- 实时雷达浮层（接入地图中心） -->
+    <div
+      v-if="showRadarOverlay"
+      class="glass-panel-strong"
+      style="position: absolute; top: 132px; right: 16px; width: min(390px, calc(100vw - 32px)); max-height: calc(100% - 216px); overflow-y: auto; z-index: 32; padding: 14px; border-radius: 18px; background: rgba(255,255,255,0.9); backdrop-filter: blur(16px)"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px">
+        <strong style="font-size: 14px">地图联动 · 附近实时雷达</strong>
+        <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" @click="showRadarOverlay = false">收起</button>
+      </div>
+      <NearbyRadarPanel
+        :city="city"
+        :signed-in="Boolean(signedIn)"
+        :origin="{ lng: origin.lng, lat: origin.lat }"
+        :compact="true"
+        @open-vr="(sid, t) => emit('openVr', sid, t)"
+        @open-activity="(id) => emit('openActivity', id)"
+        @open-on-map="(loc) => { center = { lng: loc.lng, lat: loc.lat }; map?.setCenter([loc.lng, loc.lat]); showRadarOverlay = false; }"
+        @greet-user="(b) => { center = { lng: b.lng, lat: b.lat }; map?.setCenter([b.lng, b.lat]); }"
+        @require-login="emit('requireLogin')"
+      />
     </div>
 
     <!-- 左侧面板 -->
@@ -981,12 +1049,22 @@ onUnmounted(() => {
           <span v-if="selectedPoi.cost"> · 人均 ¥{{ selectedPoi.cost }}</span>
           <span v-if="selectedPoi.opentime"> · {{ selectedPoi.opentime }}</span>
           · 离{{ me?.source === 'gps' ? '你' : '市中心' }} {{ fmtDist(distance(origin, selectedPoi)) }}
+          · <strong style="color: #059669">{{ quickEtaLabel(selectedPoi) }}</strong>
         </div>
         <div v-if="selectedPoi.tel" style="font-size: 12px">电话 {{ selectedPoi.tel }}</div>
         <div v-if="selectedPoi.discoveryReason" style="font-size: 12px; color: var(--ink-muted)">{{ selectedPoi.discoveryReason }}</div>
-        <button type="button" class="glass-btn-primary" :disabled="routing" @click="compareRoutes(selectedPoi)">
-          {{ routing ? '正在算四种走法…' : '怎么过去？比一比' }}
-        </button>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <button type="button" class="glass-btn-primary" style="flex: 1" :disabled="routing" @click="compareRoutes(selectedPoi)">
+            {{ routing ? '正在算四种走法…' : '怎么过去？比一比' }}
+          </button>
+          <button
+            type="button"
+            class="glass-btn-secondary"
+            @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', selectedPoi.name)"
+          >
+            VR 实景先看
+          </button>
+        </div>
         <template v-if="routes.length">
           <button
             v-for="r in routes"
@@ -1048,15 +1126,15 @@ onUnmounted(() => {
           <div style="font-weight: 700; font-size: 13.5px">{{ p.name }}</div>
           <div style="font-size: 11.5px; color: var(--ink-muted); margin-top: 2px">
             {{ p.domainLabel }} · {{ p.adname }}<span v-if="p.rating"> · ★ {{ p.rating.toFixed(1) }}</span>
-            · {{ fmtDist(distance(origin, p)) }}
+            · {{ fmtDist(distance(origin, p)) }} · {{ quickEtaLabel(p) }}
           </div>
         </div>
       </div>
     </aside>
 
     <!-- 社交模式右栏 -->
-    <aside v-if="mapMode === 'social'" class="glass-panel-strong cm-map-right">
-      <div style="display: flex; justify-content: space-between; align-items: center">
+    <aside v-if="mapMode === 'social' && !showRadarOverlay" class="glass-panel-strong cm-map-right">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px">
         <strong style="font-size: 14.5px">{{ city }}最近的局</strong>
         <button type="button" class="glass-btn-primary" style="padding: 5px 10px; font-size: 12px" @click="emit('openCreateActivity')">我来组一个</button>
       </div>
@@ -1064,20 +1142,31 @@ onUnmounted(() => {
       <div
         v-for="act in activities"
         :key="act.id"
-        style="padding: 10px; border-radius: 14px; background: rgba(255,255,255,0.65); cursor: pointer"
+        style="padding: 10px; border-radius: 14px; background: rgba(255,255,255,0.65); cursor: pointer; display: flex; flex-direction: column; gap: 4px"
         @click="emit('openActivity', act.id)"
       >
         <div style="display: flex; justify-content: space-between; align-items: center">
           <span class="glass-tag blue">{{ act.category }}</span>
           <span style="font-size: 11.5px; color: var(--accent-emerald); font-weight: 700">还差 {{ Math.max(0, act.capacity - act.memberCount) }} 人</span>
         </div>
-        <div style="font-weight: 700; font-size: 13px; margin-top: 4px">{{ act.title }}</div>
+        <div style="font-weight: 700; font-size: 13px">{{ act.title }}</div>
         <div style="font-size: 11.5px; color: var(--ink-muted)">{{ act.placeName }} · {{ act.startTime }}</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-top: 2px">
+          <span style="color: #059669; font-weight: 700">{{ quickEtaLabel(act) }} · ¥{{ act.budgetPerPerson || 0 }}</span>
+          <button
+            type="button"
+            class="glass-pill"
+            style="padding: 2px 7px; font-size: 10.5px"
+            @click.stop="emit('openVr', CITY_VR_MAP[act.city] || 'hangzhou-westlake', `${act.placeName} · ${act.title}`)"
+          >
+            VR 实景
+          </button>
+        </div>
       </div>
     </aside>
 
     <!-- 数据模式右栏：高德全维深度分析 -->
-    <aside v-if="mapMode === 'data'" class="glass-panel-strong cm-map-right" style="max-height: calc(100% - 110px); overflow-y: auto">
+    <aside v-if="mapMode === 'data' && !showRadarOverlay" class="glass-panel-strong cm-map-right" style="max-height: calc(100% - 110px); overflow-y: auto">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
         <strong style="font-size: 14.5px">“{{ searchQuery }}”在{{ city }}全维分析</strong>
         <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" :disabled="deepLoading" @click="loadComprehensiveAnalysis">

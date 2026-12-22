@@ -18,6 +18,15 @@ import {
   listAgentChatHistory,
 } from '../agent/memoryStore.js';
 import {
+  getMultiModeEta,
+  getUserPresence,
+  listCityChatMessages,
+  postCityChatMessage,
+  realtimeBus,
+  scanNearbyRadar,
+  upsertUserPresence,
+} from '../radarHub.js';
+import {
   runComprehensiveAnalysis,
   runPersonalizedRecommendations,
 } from '../engines/unifiedRecommendEngine.js';
@@ -1498,6 +1507,135 @@ export function createV1Router(): Router {
     const clearProfile = req.query.clearProfile === '1';
     clearAgentMemory(uid, clearProfile);
     res.json({ ok: true, memory: getAgentUserMemory(uid), history: [] });
+  });
+
+  // ================== Real-Time Radar & Multi-Mode ETA ==================
+  router.get('/radar/nearby', (req, res) => {
+    const city = typeof req.query.city === 'string' && req.query.city ? req.query.city : '杭州';
+    const origLng = req.query.lng !== undefined ? Number(req.query.lng) : undefined;
+    const origLat = req.query.lat !== undefined ? Number(req.query.lat) : undefined;
+    const radiusMeters = req.query.radius !== undefined ? Number(req.query.radius) : undefined;
+    const data = scanNearbyRadar({
+      city,
+      origLng,
+      origLat,
+      radiusMeters,
+      viewerUserId: req.user?.id,
+    });
+    const myPresence = req.user ? getUserPresence(req.user.id) : null;
+    res.json({ ...data, myPresence });
+  });
+
+  router.post('/radar/presence', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const b = req.body || {};
+    const city = typeof b.city === 'string' && b.city ? b.city : '杭州';
+    const lng = Number(b.lng);
+    const lat = Number(b.lat);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
+      res.status(400).json({ error: '缺少有效的坐标信息' });
+      return;
+    }
+    const result = upsertUserPresence(uid, {
+      city,
+      lng,
+      lat,
+      statusText: typeof b.statusText === 'string' ? b.statusText : undefined,
+      activityIntent: typeof b.activityIntent === 'string' ? b.activityIntent : undefined,
+      visible: b.visible !== false,
+    });
+    res.json({ presence: result });
+  });
+
+  router.get('/radar/stream', (req, res) => {
+    const city = typeof req.query.city === 'string' && req.query.city ? req.query.city : '杭州';
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    });
+    res.write(`event: connected\ndata: ${JSON.stringify({ city, at: new Date().toISOString() })}\n\n`);
+
+    const onUpdate = (evt: { city: string; updatedAt: string; userId: number }) => {
+      if (evt.city === city) {
+        res.write(`event: radar\ndata: ${JSON.stringify(evt)}\n\n`);
+      }
+    };
+    const ping = setInterval(() => {
+      res.write(`: ping ${Date.now()}\n\n`);
+    }, 20_000);
+    realtimeBus.on('radar_update', onUpdate);
+    req.on('close', () => {
+      clearInterval(ping);
+      realtimeBus.off('radar_update', onUpdate);
+    });
+  });
+
+  router.get('/eta', async (req, res) => {
+    const origLng = Number(req.query.origLng);
+    const origLat = Number(req.query.origLat);
+    const destLng = Number(req.query.destLng);
+    const destLat = Number(req.query.destLat);
+    const city = typeof req.query.city === 'string' && req.query.city ? req.query.city : '杭州';
+    if (![origLng, origLat, destLng, destLat].every(Number.isFinite)) {
+      res.status(400).json({ error: '缺少有效的起终点坐标' });
+      return;
+    }
+    const result = await getMultiModeEta({
+      origin: { lng: origLng, lat: origLat },
+      destination: { lng: destLng, lat: destLat },
+      city,
+    });
+    res.json(result);
+  });
+
+  // ================== Real-Time City Chatroom (in Partners) ==================
+  router.get('/chatroom/messages', (req, res) => {
+    const city = typeof req.query.city === 'string' && req.query.city ? req.query.city : '杭州';
+    const channel = typeof req.query.channel === 'string' ? req.query.channel : undefined;
+    const messages = listCityChatMessages(city, channel, 80);
+    res.json({ city, channel: channel || '全部', messages });
+  });
+
+  router.post('/chatroom/messages', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const b = req.body || {};
+    const content = String(b.content || '').trim();
+    if (!content || content.length > 1000) {
+      res.status(400).json({ error: '发言内容需在 1 至 1000 字之间' });
+      return;
+    }
+    const city = typeof b.city === 'string' && b.city ? b.city : '杭州';
+    const channel = typeof b.channel === 'string' && b.channel ? b.channel : '同频广场';
+    const msgType = b.msgType === 'invite' || b.msgType === 'location' ? b.msgType : 'text';
+    const message = postCityChatMessage({ userId: uid, city, channel, content, msgType });
+    res.status(201).json({ message });
+  });
+
+  router.get('/chatroom/stream', (req, res) => {
+    const city = typeof req.query.city === 'string' && req.query.city ? req.query.city : '杭州';
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    });
+    res.write(`event: connected\ndata: ${JSON.stringify({ city, at: new Date().toISOString() })}\n\n`);
+
+    const onMsg = (msg: { city: string }) => {
+      if (msg.city === city) {
+        res.write(`event: message\ndata: ${JSON.stringify(msg)}\n\n`);
+      }
+    };
+    const ping = setInterval(() => {
+      res.write(`: ping ${Date.now()}\n\n`);
+    }, 20_000);
+    realtimeBus.on('chat_message', onMsg);
+    req.on('close', () => {
+      clearInterval(ping);
+      realtimeBus.off('chat_message', onMsg);
+    });
   });
 
   return router;

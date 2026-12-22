@@ -460,4 +460,68 @@ export const v1Api = {
     }>('/api/v1/agent/memory'),
   clearAgentMemory: (clearProfile = false) =>
     v1Fetch<{ ok: boolean }>(`/api/v1/agent/memory${clearProfile ? '?clearProfile=1' : ''}`, { method: 'DELETE' }),
+
+  // Real-Time Radar & ETA
+  scanRadar: (params: { city: string; lng?: number; lat?: number; radius?: number }) => {
+    const qs = new URLSearchParams({ city: params.city });
+    if (params.lng !== undefined) qs.set('lng', String(params.lng));
+    if (params.lat !== undefined) qs.set('lat', String(params.lat));
+    if (params.radius !== undefined) qs.set('radius', String(params.radius));
+    return v1Fetch<{
+      city: string;
+      origin: { lng: number; lat: number };
+      radiusMeters: number;
+      scannedAt: string;
+      blips: import('../types').RadarBlip[];
+      stats: { onlineUsers: number; openActivities: number; geoIntel: number; nearestMinutes: number };
+      myPresence: import('../types').UserPresenceInfo | null;
+    }>(`/api/v1/radar/nearby?${qs.toString()}`);
+  },
+  updatePresence: (payload: {
+    city: string;
+    lng: number;
+    lat: number;
+    statusText?: string;
+    activityIntent?: string;
+    visible?: boolean;
+  }) =>
+    v1Fetch<{ presence: import('../types').UserPresenceInfo }>('/api/v1/radar/presence', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getMultiModeEta: (params: {
+    origLng: number;
+    origLat: number;
+    destLng: number;
+    destLat: number;
+    city: string;
+  }) => {
+    const qs = new URLSearchParams({
+      origLng: String(params.origLng),
+      origLat: String(params.origLat),
+      destLng: String(params.destLng),
+      destLat: String(params.destLat),
+      city: params.city,
+    });
+    return v1Fetch<{
+      distanceMeters: number;
+      modes: import('../types').EtaModeItem[];
+      bestMode: import('../types').EtaModeItem;
+      hasLiveAmap: boolean;
+    }>(`/api/v1/eta?${qs.toString()}`);
+  },
+
+  // Real-Time City Chatroom
+  listCityChat: (city: string, channel?: string) => {
+    const qs = new URLSearchParams({ city });
+    if (channel && channel !== '全部') qs.set('channel', channel);
+    return v1Fetch<{ city: string; channel: string; messages: import('../types').CityChatMessage[] }>(
+      `/api/v1/chatroom/messages?${qs.toString()}`
+    );
+  },
+  postCityChat: (payload: { city: string; channel: string; content: string; msgType?: 'text' | 'invite' | 'location' }) =>
+    v1Fetch<{ message: import('../types').CityChatMessage }>('/api/v1/chatroom/messages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

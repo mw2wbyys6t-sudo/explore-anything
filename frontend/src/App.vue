@@ -15,6 +15,7 @@ import ProfileMerchantAdminView from './components/vue/ProfileMerchantAdminView.
 import SocialModals from './components/vue/SocialModals.vue';
 import TripsAgentView from './components/vue/TripsAgentView.vue';
 import VoiceCompanionModal from './components/vue/VoiceCompanionModal.vue';
+import VrSceneModal from './components/vue/VrSceneModal.vue';
 import type { RuntimeConfigInfo, UserFullProfile, UserProfile } from './types';
 
 export interface MapFocusTarget {
@@ -39,7 +40,12 @@ const messagesOpen = ref(false);
 const activeConversationId = ref<number | null>(null);
 const notificationsOpen = ref(false);
 const voiceOpen = ref(false);
+const vrState = ref<{ open: boolean; sceneId?: string; title?: string }>({ open: false });
 const toast = ref('');
+
+function openVrScene(sceneId?: string, title?: string) {
+  vrState.value = { open: true, sceneId, title };
+}
 
 function notify(msg: string) {
   toast.value = msg;
@@ -137,12 +143,15 @@ async function handleLogout() {
     <ExploreMapView
       v-else-if="route === 'explore'"
       :city="city"
+      :signed-in="Boolean(fullUser)"
       :config="config"
       :avatar-config="fullUser?.avatarConfig"
       :focus-target="mapFocus"
       @consume-focus="mapFocus = null"
       @open-activity="(id) => (activityModalId = id)"
       @open-create-activity="createOpen = true"
+      @open-vr="(sid, t) => openVrScene(sid, t)"
+      @require-login="() => { viewStage = 'login'; }"
     />
 
     <PartnersView
@@ -150,6 +159,8 @@ async function handleLogout() {
       :city="city"
       :signed-in="Boolean(fullUser)"
       @open-chat="(id) => { activeConversationId = id ?? null; messagesOpen = true; }"
+      @open-activity="(id) => (activityModalId = id)"
+      @open-vr="(sid, t) => openVrScene(sid, t)"
       @require-login="() => { viewStage = 'login'; }"
       @open-on-map="
         (loc) => {
@@ -234,7 +245,23 @@ async function handleLogout() {
       @close-create="createOpen = false"
       @close-messages="messagesOpen = false; activeConversationId = null"
       @close-notifications="notificationsOpen = false"
+      @open-vr="(sid, t) => openVrScene(sid, t)"
       @changed="notify('操作已同步')"
+    />
+
+    <VrSceneModal
+      :open="vrState.open"
+      :scene-id="vrState.sceneId"
+      :custom-title="vrState.title"
+      @close="vrState.open = false"
+      @open-on-map="
+        (loc) => {
+          city = loc.city;
+          mapFocus = loc;
+          route = 'explore';
+          notify(`已定位至 ${loc.city} · ${loc.placeName}`);
+        }
+      "
     />
 
     <VoiceCompanionModal
