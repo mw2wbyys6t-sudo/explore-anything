@@ -52,3 +52,5 @@ export function isAmapLiveEnabled(): boolean {
 export function isLlmEnabled(): boolean {
   return state.llmApiKey.length > 0;
 }
+
+export const UPLOADS_DIR = path.resolve(__dirname, '../uploads');

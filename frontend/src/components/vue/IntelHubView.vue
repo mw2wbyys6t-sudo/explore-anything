@@ -42,6 +42,7 @@ interface IntelItem {
 const viewMode = ref<'radar' | 'vault'>('radar');
 const activeCat = ref<IntelCat>('all');
 const activeCity = ref<string>('全部');
+const includeOnline = ref(true);
 const query = ref('');
 const items = ref<IntelItem[]>([]);
 const vaultItems = ref<IntelItem[]>([]);
@@ -87,7 +88,10 @@ const displayedItems = computed(() => {
   const source = viewMode.value === 'vault' ? vaultItems.value : items.value;
   return source.filter((item) => {
     if (viewMode.value === 'vault' && activeCat.value !== 'all' && item.category !== activeCat.value) return false;
-    if (activeCity.value !== '全部' && item.city !== activeCity.value) return false;
+    if (activeCity.value !== '全部') {
+      const isOnline = !item.city;
+      if (item.city !== activeCity.value && !(includeOnline.value && isOnline)) return false;
+    }
     if (viewMode.value === 'vault' && query.value.trim()) {
       const q = query.value.trim().toLowerCase();
       const hay = `${item.title} ${item.summary} ${item.sourceName} ${item.city || ''} ${item.tags.join(' ')}`.toLowerCase();
@@ -103,7 +107,8 @@ async function loadVault() {
     vaultItems.value = (res.items || []) as unknown as IntelItem[];
     vaultIds.value = new Set(res.ids || []);
   } catch {
-    // ignore
+    vaultItems.value = [];
+    vaultIds.value = new Set();
   }
 }
 
@@ -116,8 +121,8 @@ async function toggleVault(item: IntelItem) {
     vaultItems.value = (res.items || []) as unknown as IntelItem[];
     vaultIds.value = new Set(res.ids || []);
     statusMsg.value = saved ? `已从收容箱移除「${item.title}」` : `已收藏至收容箱「${item.title}」`;
-  } catch {
-    statusMsg.value = '收藏状态更新失败，请稍后重试';
+  } catch (err) {
+    statusMsg.value = err instanceof Error && err.message ? err.message : '请先登录后收藏到收容箱';
   }
 }
 
@@ -141,18 +146,22 @@ async function load() {
 
 async function submitIntel() {
   if (!newTitle.value.trim() || !newUrl.value.trim()) return;
-  await v1Api.createIntel({
-    category: newCat.value,
-    title: newTitle.value.trim(),
-    url: newUrl.value.trim(),
-    summary: newSummary.value.trim() || '社区开发者分享的实用渠道',
-  });
-  newTitle.value = '';
-  newUrl.value = '';
-  newSummary.value = '';
-  showSubmit.value = false;
-  statusMsg.value = '感谢分享！已收录至破界情报库';
-  await load();
+  try {
+    await v1Api.createIntel({
+      category: newCat.value,
+      title: newTitle.value.trim(),
+      url: newUrl.value.trim(),
+      summary: newSummary.value.trim() || '社区开发者分享的实用渠道',
+    });
+    newTitle.value = '';
+    newUrl.value = '';
+    newSummary.value = '';
+    showSubmit.value = false;
+    statusMsg.value = '感谢分享！已收录至破界情报库';
+    await load();
+  } catch (err) {
+    statusMsg.value = err instanceof Error && err.message ? err.message : '请先登录并填写有效的 http(s) 链接';
+  }
 }
 
 onMounted(() => {
@@ -243,6 +252,16 @@ watch([activeCat, query], () => {
         @click="activeCity = c"
       >
         {{ c }}
+      </button>
+      <button
+        v-if="activeCity !== '全部'"
+        type="button"
+        class="glass-pill"
+        :style="includeOnline ? { background: 'rgba(16,185,129,0.14)', color: '#047857', borderColor: 'rgba(16,185,129,0.35)' } : {}"
+        style="padding: 4px 12px; font-size: 12px; margin-left: 4px"
+        @click="includeOnline = !includeOnline"
+      >
+        {{ includeOnline ? '含全国/线上' : '仅看本地点位' }}
       </button>
     </div>
 

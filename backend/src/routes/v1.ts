@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { UPLOADS_DIR } from '../config.js';
 import { runCityMateAgent } from '../agent/orchestrator.js';
 import {
   addIntelItem,
@@ -770,6 +771,22 @@ export function createV1Router(): Router {
     }
     const db = getDb();
     const now = new Date().toISOString();
+    const safeImages = Array.isArray(req.body?.images)
+      ? req.body.images
+          .filter((u: unknown): u is string => {
+            if (typeof u !== 'string') return false;
+            const s = u.trim();
+            if (/^\/uploads\/[a-zA-Z0-9._-]+$/.test(s)) return true;
+            try {
+              const parsed = new URL(s);
+              return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+            } catch {
+              return false;
+            }
+          })
+          .map((s: string) => s.trim())
+          .slice(0, 4)
+      : [];
     const r = db
       .prepare(
         `INSERT INTO posts (user_id, content, images_json, city, place_name, poi_id, lng, lat, activity_id, status, created_at)
@@ -778,7 +795,7 @@ export function createV1Router(): Router {
       .run(
         uid,
         content,
-        JSON.stringify(Array.isArray(req.body?.images) ? req.body.images : []),
+        JSON.stringify(safeImages),
         String(req.body?.city || '杭州'),
         String(req.body?.placeName || ''),
         String(req.body?.poiId || ''),
@@ -810,10 +827,9 @@ export function createV1Router(): Router {
     const fsMod = await import('node:fs');
     const pathMod = await import('node:path');
     const cryptoMod = await import('node:crypto');
-    const uploadsDir = pathMod.resolve(process.cwd(), 'uploads');
-    fsMod.mkdirSync(uploadsDir, { recursive: true });
+    fsMod.mkdirSync(UPLOADS_DIR, { recursive: true });
     const filename = `${Date.now()}-${cryptoMod.randomBytes(6).toString('hex')}.${ext}`;
-    fsMod.writeFileSync(pathMod.join(uploadsDir, filename), buffer);
+    fsMod.writeFileSync(pathMod.join(UPLOADS_DIR, filename), buffer);
     res.status(201).json({ url: `/uploads/${filename}`, size: buffer.length });
   });
 
@@ -1240,15 +1256,32 @@ export function createV1Router(): Router {
     res.json({ items: listIntelItems(category, q), syncStatus: getIntelSyncStatus() });
   });
 
-  router.post('/intel/refresh', async (_req, res) => {
+  router.post('/intel/refresh', async (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
     const result = await refreshLiveIntel();
     res.json({ ...result, items: listIntelItems() });
   });
 
   router.post('/intel', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
     const b = req.body || {};
     if (!b.title || !b.url) {
       res.status(400).json({ error: '请填写标题和链接' });
+      return;
+    }
+    const rawUrl = String(b.url).trim();
+    let safeUrl = '';
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        res.status(400).json({ error: '链接仅支持 http:// 或 https:// 协议' });
+        return;
+      }
+      safeUrl = parsed.toString();
+    } catch {
+      res.status(400).json({ error: '请填写有效的 http:// 或 https:// 链接' });
       return;
     }
     const item = addIntelItem({
@@ -1256,7 +1289,7 @@ export function createV1Router(): Router {
       title: String(b.title),
       summary: String(b.summary || '社区开发者分享'),
       sourceName: String(b.sourceName || '社区投稿'),
-      url: String(b.url),
+      url: safeUrl,
       tags: Array.isArray(b.tags) ? b.tags.map(String) : ['社区分享'],
       highlight: String(b.highlight || '开发者投稿'),
     });
@@ -1265,13 +1298,15 @@ export function createV1Router(): Router {
 
   // ================== Intel Vault (收容箱) ==================
   router.get('/intel/vault', (req, res) => {
-    const uid = req.user?.id ?? 0;
+    const uid = requireAuth(req, res);
+    if (!uid) return;
     const items = listVaultItems(uid);
     res.json({ items, ids: items.map((i) => i.id) });
   });
 
   router.post('/intel/vault', (req, res) => {
-    const uid = req.user?.id ?? 0;
+    const uid = requireAuth(req, res);
+    if (!uid) return;
     const intelId = Number(req.body?.intelId);
     const note = typeof req.body?.note === 'string' ? req.body.note : '';
     if (!Number.isFinite(intelId) || intelId <= 0) {
@@ -1284,7 +1319,8 @@ export function createV1Router(): Router {
   });
 
   router.delete('/intel/vault/:intelId', (req, res) => {
-    const uid = req.user?.id ?? 0;
+    const uid = requireAuth(req, res);
+    if (!uid) return;
     const intelId = Number(req.params.intelId);
     removeFromVault(uid, intelId);
     const items = listVaultItems(uid);

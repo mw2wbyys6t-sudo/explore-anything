@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getConfig } from './config.js';
+import { getConfig, UPLOADS_DIR } from './config.js';
 import { initDatabase } from './db.js';
 import { attachOptionalUser } from './auth.js';
 import { handleAmapSecurityProxy } from './amap/proxy.js';
@@ -20,9 +20,8 @@ export function createApp() {
   app.use(cors());
   app.use(express.json({ limit: '10mb' }));
 
-  const uploadsDir = path.resolve(__dirname, '../uploads');
-  fs.mkdirSync(uploadsDir, { recursive: true });
-  app.use('/uploads', express.static(uploadsDir));
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  app.use('/uploads', express.static(UPLOADS_DIR));
 
   app.use('/api', attachOptionalUser, (req, res, next) => {
     const start = Date.now();

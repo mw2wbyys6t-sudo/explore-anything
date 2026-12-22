@@ -63,9 +63,10 @@ test('私信会话端点只允许参与者读取并发送消息', async () => {
   const userIds = db.prepare('SELECT id FROM users ORDER BY id LIMIT 2').all() as Array<{ id: number }>;
   const ownerId = userIds[0].id;
   const otherId = userIds[1].id;
-  const outsiderId = Number(db.prepare("INSERT INTO users (email, display_name, role, password_hash, default_city, created_at) VALUES ('outsider@test.invalid', '测试访客', 'explorer', '', '杭州', ?)").run(new Date().toISOString()).lastInsertRowid);
-  const ownerToken = `owner-${ownerId}`;
-  const outsiderToken = `outsider-${outsiderId}`;
+  const uniqueEmail = `outsider-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@test.invalid`;
+  const outsiderId = Number(db.prepare("INSERT INTO users (email, display_name, role, password_hash, default_city, created_at) VALUES (?, '测试访客', 'explorer', '', '杭州', ?)").run(uniqueEmail, new Date().toISOString()).lastInsertRowid);
+  const ownerToken = `owner-${ownerId}-${Date.now()}`;
+  const outsiderToken = `outsider-${outsiderId}-${Date.now()}`;
   const now = new Date().toISOString();
   const conversation = db.prepare('SELECT id FROM conversations WHERE participant_ids_json = ?').get(JSON.stringify([ownerId, otherId])) as { id: number } | undefined;
   const conversationId = conversation?.id ?? Number(db.prepare("INSERT INTO conversations (type, title, activity_id, participant_ids_json, created_at) VALUES ('direct', '测试会话', NULL, ?, ?)").run(JSON.stringify([ownerId, otherId]), now).lastInsertRowid);
@@ -85,6 +86,8 @@ test('私信会话端点只允许参与者读取并发送消息', async () => {
     const ownerSend = await fetch(`${baseUrl}/api/v1/conversations/${conversationId}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ content: '会话交互测试' }) });
     assert.equal(ownerSend.status, 201);
   } finally {
+    db.prepare('DELETE FROM sessions WHERE token IN (?, ?)').run(ownerToken, outsiderToken);
+    db.prepare('DELETE FROM users WHERE id = ?').run(outsiderId);
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

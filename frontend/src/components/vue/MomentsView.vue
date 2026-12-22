@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { AvatarConfig, MomentPostRecord } from '../../types';
 import { relativeTime, shortName, toast } from '../../utils/human';
@@ -22,6 +22,7 @@ const displayedPosts = computed(() => {
 const content = ref('');
 const placeName = ref('');
 const selectedImages = ref<string[]>([]);
+const readingCount = ref(0);
 const fileInput = ref<HTMLInputElement | null>(null);
 const lightboxUrl = ref<string | null>(null);
 const loading = ref(true);
@@ -40,10 +41,16 @@ function replyToComment(postId: number, nickname: string) {
 
 const PROMPTS = ['几点去人最少？', '哪道菜可以不点？', '老板是个什么样的人？', '怎么走最不绕？'];
 
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && lightboxUrl.value) {
+    lightboxUrl.value = null;
+  }
+}
+
 function onPickImages(e: Event) {
   const input = e.target as HTMLInputElement;
   const files = Array.from(input.files || []);
-  const remaining = 4 - selectedImages.value.length;
+  const remaining = 4 - selectedImages.value.length - readingCount.value;
   if (remaining <= 0) {
     toast('每条笔记最多上传 4 张照片', 'warn');
     input.value = '';
@@ -55,11 +62,17 @@ function onPickImages(e: Event) {
       toast(`「${file.name}」超过 6MB，请压缩后再上传`, 'warn');
       continue;
     }
+    readingCount.value += 1;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string' && selectedImages.value.length < 4) {
         selectedImages.value.push(reader.result);
       }
+      readingCount.value = Math.max(0, readingCount.value - 1);
+    };
+    reader.onerror = () => {
+      readingCount.value = Math.max(0, readingCount.value - 1);
+      toast(`读取「${file.name}」失败，请重试`, 'warn');
     };
     reader.readAsDataURL(file);
   }
@@ -81,21 +94,28 @@ async function load() {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  window.addEventListener('keydown', onKeydown);
+});
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown);
+});
 watch([onlyCity, () => props.city], load);
 
 async function publish() {
+  if (readingCount.value > 0) {
+    toast('照片正在读取中，请稍候一秒再发布', 'warn');
+    return;
+  }
   if (!content.value.trim() && !selectedImages.value.length) {
     toast('先写点什么或传张照片吧', 'warn');
     return;
   }
   publishing.value = true;
   try {
-    const uploadedUrls: string[] = [];
-    for (const dataUrl of selectedImages.value) {
-      const u = await v1Api.uploadImage(dataUrl);
-      uploadedUrls.push(u.url);
-    }
+    const uploaded = await Promise.all(selectedImages.value.map((dataUrl) => v1Api.uploadImage(dataUrl)));
+    const uploadedUrls = uploaded.map((u) => u.url);
     await v1Api.createPost({
       content: content.value.trim() || '分享一张现场照片',
       images: uploadedUrls,
@@ -215,7 +235,9 @@ async function sendComment(post: MomentPostRecord) {
           上传照片 ({{ selectedImages.length }}/4)
         </button>
         <input v-model="placeName" class="glass-input" style="flex: 1; min-width: 160px" placeholder="在哪儿？比如：满觉陇路 / 某某咖啡" />
-        <button type="submit" class="glass-btn-primary" :disabled="publishing">{{ publishing ? '上传并发布中…' : '发出去' }}</button>
+        <button type="submit" class="glass-btn-primary" :disabled="publishing || readingCount > 0">
+          {{ readingCount > 0 ? '读取照片中…' : publishing ? '上传并发布中…' : '发出去' }}
+        </button>
       </div>
     </form>
 
@@ -306,6 +328,30 @@ async function sendComment(post: MomentPostRecord) {
           </form>
         </div>
       </article>
+    </div>
+
+    <div
+      v-if="lightboxUrl"
+      role="dialog"
+      aria-modal="true"
+      aria-label="照片放大预览"
+      style="position: fixed; inset: 0; z-index: 1200; background: rgba(15,23,42,0.78); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out"
+      @click="lightboxUrl = null"
+    >
+      <button
+        type="button"
+        aria-label="关闭预览"
+        style="position: fixed; top: 18px; right: 20px; width: 36px; height: 36px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.4); background: rgba(15,23,42,0.65); color: #fff; font-size: 20px; line-height: 1; cursor: pointer"
+        @click.stop="lightboxUrl = null"
+      >
+        ×
+      </button>
+      <img
+        :src="lightboxUrl"
+        alt="放大查看照片"
+        style="max-width: 92vw; max-height: 88vh; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,0.45); cursor: default"
+        @click.stop
+      />
     </div>
   </div>
 </template>
