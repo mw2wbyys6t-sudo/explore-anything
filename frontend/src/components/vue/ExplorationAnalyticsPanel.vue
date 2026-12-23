@@ -9,6 +9,8 @@ const props = defineProps<{
 const ECO_COLORS = ['#2563eb', '#059669', '#d97706', '#db2777', '#7c3aed', '#0891b2', '#64748b'];
 const SOURCE_COLORS: Record<string, string> = {
   news: '#e11d48',
+  video: '#fb7185',
+  article: '#16a34a',
   encyclopedia: '#2563eb',
   opensource: '#0f172a',
   community: '#d97706',

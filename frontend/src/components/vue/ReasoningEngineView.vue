@@ -345,6 +345,8 @@ const totalEvidenceCount = computed(() => {
 
 const CATEGORY_LABEL: Record<string, string> = {
   news: '实时资讯',
+  video: 'B站视频',
+  article: '公众号/文章',
   encyclopedia: '百科',
   opensource: '开源项目',
   community: '极客社区',

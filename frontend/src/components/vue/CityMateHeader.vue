@@ -5,6 +5,7 @@ import AnimeAvatar from './AnimeAvatar.vue';
 export type CityMateRoute =
   | 'discover'
   | 'explore'
+  | 'hub'
   | 'reasoning'
   | 'partners'
   | 'trips'
@@ -15,7 +16,7 @@ export type CityMateRoute =
   | 'merchant'
   | 'admin';
 
-defineProps<{
+const props = defineProps<{
   route: CityMateRoute;
   city: string;
   user: UserFullProfile | null;
@@ -35,12 +36,17 @@ const CITIES = ['杭州', '上海', '成都', '北京', '广州', '深圳'];
 const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
   { id: 'discover', label: '拾光 · 首页' },
   { id: 'explore', label: '漫游 · 地图' },
-  { id: 'reasoning', label: '灵枢 · 推理' },
+  { id: 'hub', label: '灵枢 · 智汇' },
   { id: 'partners', label: '同频 · 搭子' },
-  { id: 'trips', label: '循迹 · 规划' },
   { id: 'moments', label: '风物 · 动态' },
-  { id: 'intel', label: '破界 · 情报' },
 ];
+
+function isNavActive(itemId: CityMateRoute): boolean {
+  if (itemId === 'hub') {
+    return props.route === 'hub' || props.route === 'reasoning' || props.route === 'trips' || props.route === 'intel';
+  }
+  return props.route === itemId;
+}
 </script>
 
 <template>
@@ -59,7 +65,7 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
         :key="item.id"
         type="button"
         class="glass-nav-btn"
-        :class="{ active: route === item.id }"
+        :class="{ active: isNavActive(item.id) }"
         @click="emit('navigate', item.id)"
       >
         {{ item.label }}
@@ -128,7 +134,7 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
       :key="'m-' + item.id"
       type="button"
       class="cm-mobile-tab-btn"
-      :class="{ active: route === item.id }"
+      :class="{ active: isNavActive(item.id) }"
       @click="emit('navigate', item.id)"
     >
       <span style="font-size: 11.5px; line-height: 1.1; white-space: nowrap">{{ item.label.split('·')[0].trim() }}</span>

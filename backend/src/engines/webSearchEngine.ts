@@ -4,6 +4,8 @@ import { listIntelItems } from '../intelHub.js';
 
 export type WebSourceCategory =
   | 'news'
+  | 'video'
+  | 'article'
   | 'encyclopedia'
   | 'opensource'
   | 'community'
@@ -115,6 +117,24 @@ export function listSearchSources(): WebSearchSourceMeta[] {
       requiresKey: false,
       configured: true,
       description: '持续沉淀实时抓取与破界情报的本地倒排知识库，秒级召回',
+    },
+    {
+      id: 'bilibili_video',
+      label: 'B站精选视频',
+      category: 'video',
+      live: true,
+      requiresKey: false,
+      configured: true,
+      description: '实时检索 B站实探、教程、评测与深度科普视频（含播放量与时长）',
+    },
+    {
+      id: 'wechat_articles',
+      label: '公众号与深度文章',
+      category: 'article',
+      live: true,
+      requiresKey: false,
+      configured: true,
+      description: '聚合微信公众号、中文专栏与深度报道文章',
     },
     {
       id: 'live_news',
@@ -836,6 +856,103 @@ async function fetchBocha(query: string, apiKey: string): Promise<WebSearchResul
   }));
 }
 
+async function fetchBilibiliVideos(query: string): Promise<WebSearchResultItem[]> {
+  const url = `https://api.bilibili.com/x/web-interface/search/all/v2?keyword=${encodeURIComponent(query)}`;
+  const resp = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+      Referer: 'https://search.bilibili.com/',
+    },
+    signal: AbortSignal.timeout(5500),
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const data = (await resp.json()) as {
+    data?: {
+      result?: Array<{
+        result_type: string;
+        data?: Array<{
+          bvid?: string;
+          aid?: number;
+          arcurl?: string;
+          title?: string;
+          author?: string;
+          description?: string;
+          play?: number;
+          duration?: string;
+          pubdate?: number;
+        }>;
+      }>;
+    };
+  };
+  const videoGroup = (data.data?.result || []).find((g) => g.result_type === 'video');
+  const rows = videoGroup?.data || [];
+  return rows.slice(0, 6).map((v, i) => {
+    const cleanTitle = decodeEntities(String(v.title || 'B站视频')).slice(0, 120);
+    const targetUrl = v.bvid
+      ? `https://www.bilibili.com/video/${v.bvid}`
+      : String(v.arcurl || '').replace(/^http:/, 'https:');
+    const pubIso = v.pubdate ? new Date(v.pubdate * 1000).toISOString() : undefined;
+    const playText =
+      typeof v.play === 'number'
+        ? v.play >= 10000
+          ? `${(v.play / 10000).toFixed(1)}万播放`
+          : `${v.play}播放`
+        : '';
+    return {
+      id: `bili_${v.bvid || v.aid || i}`,
+      title: cleanTitle,
+      url: targetUrl,
+      snippet: (decodeEntities(v.description || '') || `UP主：${v.author || '创作者'} · 实探/科普视频`).slice(0, 200),
+      sourceId: 'bilibili_video',
+      sourceLabel: v.author ? `B站 · ${v.author.slice(0, 8)}` : 'B站精选视频',
+      category: 'video' as const,
+      publishedAt: pubIso,
+      freshnessDays: freshnessDaysFrom(pubIso),
+      relevanceScore: 0,
+      authorityScore: 80,
+      domainHost: 'bilibili.com',
+      isLive: true,
+      metrics: [playText, v.duration].filter(Boolean).join(' · ') || undefined,
+    };
+  }).filter((x) => x.title && /^https?:\/\//i.test(x.url));
+}
+
+async function fetchWeChatArticles(query: string): Promise<WebSearchResultItem[]> {
+  // Query Google News Chinese RSS scoped toward WeChat / deep Chinese columns (avoids Sogou CAPTCHA)
+  const q = `${query} (微信公众号 OR 公众号 OR 深度解读)`;
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=zh-CN&gl=CN&ceid=CN:zh-Hans`;
+  const resp = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 ' + USER_AGENT },
+    signal: AbortSignal.timeout(5500),
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const xml = await resp.text();
+  const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+  return blocks.slice(0, 6).map((b, i) => {
+    const title = decodeEntities((b.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] || '').trim());
+    const link = decodeEntities((b.match(/<link>([\s\S]*?)<\/link>/)?.[1] || '').trim());
+    const desc = decodeEntities((b.match(/<description[^>]*>([\s\S]*?)<\/description>/)?.[1] || '').trim());
+    const pubDate = (b.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] || '').trim();
+    const source = decodeEntities((b.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] || '').trim());
+    const parsedIso = pubDate ? new Date(pubDate).toISOString() : undefined;
+    return {
+      id: `wx_${hashKey(link || title)}_${i}`,
+      title: title.slice(0, 140),
+      url: link,
+      snippet: (desc && desc !== title ? desc : `${source || '公众号/深度专栏'}专题文章`).slice(0, 220),
+      sourceId: 'wechat_articles',
+      sourceLabel: source ? `文章 · ${source.slice(0, 8)}` : '公众号与专栏',
+      category: 'article' as const,
+      publishedAt: parsedIso,
+      freshnessDays: freshnessDaysFrom(parsedIso),
+      relevanceScore: 0,
+      authorityScore: 76,
+      domainHost: safeHost(link),
+      isLive: true,
+    };
+  }).filter((x) => x.title && /^https?:\/\//i.test(x.url));
+}
+
 function buildMetrics(items: WebSearchResultItem[], totalRaw: number): MetaSearchMetrics {
   const bySource = new Map<string, { sourceId: string; label: string; category: WebSourceCategory; count: number }>();
   let freshCount = 0;
@@ -850,6 +967,10 @@ function buildMetrics(items: WebSearchResultItem[], totalRaw: number): MetaSearc
       label:
         key === 'news'
           ? '实时资讯'
+          : key === 'video'
+          ? 'B站视频'
+          : key === 'article'
+          ? '公众号/文章'
           : key === 'encyclopedia'
           ? '权威百科'
           : key === 'opensource'
@@ -955,6 +1076,20 @@ export async function runMetaWebSearch(options: {
       category: 'local_index',
       enabled: useSource('qijing_index'),
       fn: async () => searchLocalIndexAndIntel(tokens, 8),
+    },
+    {
+      sourceId: 'bilibili_video',
+      sourceLabel: 'B站精选视频',
+      category: 'video',
+      enabled: useSource('bilibili_video'),
+      fn: () => fetchBilibiliVideos(searchQuery),
+    },
+    {
+      sourceId: 'wechat_articles',
+      sourceLabel: '公众号与深度文章',
+      category: 'article',
+      enabled: useSource('wechat_articles'),
+      fn: () => fetchWeChatArticles(searchQuery),
     },
     {
       sourceId: 'live_news',

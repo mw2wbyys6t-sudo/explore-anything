@@ -588,6 +588,8 @@ export const v1Api = {
 
 export type WebSourceCategory =
   | 'news'
+  | 'video'
+  | 'article'
   | 'encyclopedia'
   | 'opensource'
   | 'community'

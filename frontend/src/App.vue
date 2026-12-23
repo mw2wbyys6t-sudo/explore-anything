@@ -6,18 +6,16 @@ import AvatarStudioView from './components/vue/AvatarStudioView.vue';
 import CityMateHeader, { type CityMateRoute } from './components/vue/CityMateHeader.vue';
 import DiscoverHome from './components/vue/DiscoverHome.vue';
 import ExploreMapView from './components/vue/ExploreMapView.vue';
-import IntelHubView from './components/vue/IntelHubView.vue';
 import LoginPage from './components/vue/LoginPage.vue';
 import MomentsView from './components/vue/MomentsView.vue';
 import OnboardingGuide from './components/vue/OnboardingGuide.vue';
 import PartnersView from './components/vue/PartnersView.vue';
 import ProfileMerchantAdminView from './components/vue/ProfileMerchantAdminView.vue';
 import SocialModals from './components/vue/SocialModals.vue';
-import TripsAgentView from './components/vue/TripsAgentView.vue';
 import VoiceCompanionModal from './components/vue/VoiceCompanionModal.vue';
 import VrSceneModal from './components/vue/VrSceneModal.vue';
 import CommercialReportModal from './components/vue/CommercialReportModal.vue';
-import ReasoningEngineView from './components/vue/ReasoningEngineView.vue';
+import UnifiedIntelligenceHub, { type HubTab } from './components/vue/UnifiedIntelligenceHub.vue';
 import type { RuntimeConfigInfo, UserFullProfile, UserProfile } from './types';
 
 export interface MapFocusTarget {
@@ -30,6 +28,7 @@ export interface MapFocusTarget {
 
 const viewStage = ref<'login' | 'workspace'>('login');
 const route = ref<CityMateRoute>('discover');
+const hubTab = ref<HubTab>('reasoning');
 const city = ref('杭州');
 const config = ref<RuntimeConfigInfo | null>(null);
 const fullUser = ref<UserFullProfile | null>(null);
@@ -127,7 +126,16 @@ async function handleLogout() {
       :city="city"
       :user="fullUser"
       :unread-notifs="unreadNotifs"
-      @navigate="(r) => (route = r)"
+      @navigate="
+        (r) => {
+          if (r === 'reasoning' || r === 'trips' || r === 'intel') {
+            hubTab = r;
+            route = 'hub';
+          } else {
+            route = r;
+          }
+        }
+      "
       @city-change="(c) => (city = c)"
       @open-messages="() => { activeConversationId = null; messagesOpen = true; }"
       @open-notifications="notificationsOpen = true"
@@ -139,12 +147,22 @@ async function handleLogout() {
       v-if="route === 'discover'"
       :city="city"
       @city-change="(c) => (city = c)"
-      @navigate="(r) => (route = r)"
+      @navigate="
+        (r) => {
+          if (r === 'reasoning' || r === 'trips' || r === 'intel') {
+            hubTab = r;
+            route = 'hub';
+          } else {
+            route = r;
+          }
+        }
+      "
       @launch-agent="
         (p, targetCity) => {
           city = targetCity;
           agentPrompt = p;
-          route = 'trips';
+          hubTab = 'trips';
+          route = 'hub';
         }
       "
       @open-activity="(id) => (activityModalId = id)"
@@ -156,7 +174,7 @@ async function handleLogout() {
           city = loc.city;
           mapFocus = loc;
           route = 'explore';
-          notify(`已在高德地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
+          notify(`已在探索地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
         }
       "
     />
@@ -176,19 +194,32 @@ async function handleLogout() {
       @require-login="() => { viewStage = 'login'; }"
     />
 
-    <ReasoningEngineView
-      v-else-if="route === 'reasoning'"
+    <UnifiedIntelligenceHub
+      v-else-if="route === 'hub' || route === 'reasoning' || route === 'trips' || route === 'intel'"
       :city="city"
       :signed-in="Boolean(fullUser)"
+      :initial-tab="route === 'reasoning' || route === 'trips' || route === 'intel' ? route : hubTab"
       :initial-query="reasoningQuery"
+      :initial-prompt="agentPrompt"
+      @tab-change="(t) => (hubTab = t)"
       @consume-query="reasoningQuery = undefined"
+      @consume-prompt="agentPrompt = undefined"
       @city-change="(c) => (city = c)"
+      @open-activity="(id) => (activityModalId = id)"
       @open-on-map="
         (loc) => {
           city = loc.city;
           mapFocus = loc;
           route = 'explore';
-          notify(`已在高德地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
+          notify(`已在探索地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
+        }
+      "
+      @open-trip-on-map="
+        (stops, targetCity) => {
+          city = targetCity;
+          mapFocus = { city: targetCity, routeStops: stops };
+          route = 'explore';
+          notify(`已在探索地图串联 ${stops.length} 个行程站点`);
         }
       "
     />
@@ -206,24 +237,7 @@ async function handleLogout() {
           city = loc.city;
           mapFocus = loc;
           route = 'explore';
-          notify(`已在高德地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
-        }
-      "
-    />
-
-    <TripsAgentView
-      v-else-if="route === 'trips'"
-      :city="city"
-      :signed-in="Boolean(fullUser)"
-      :initial-prompt="agentPrompt"
-      @consume-prompt="agentPrompt = undefined"
-      @open-activity="(id) => (activityModalId = id)"
-      @open-trip-on-map="
-        (stops, targetCity) => {
-          city = targetCity;
-          mapFocus = { city: targetCity, routeStops: stops };
-          route = 'explore';
-          notify(`已在高德地图串联 ${stops.length} 个行程站点`);
+          notify(`已在探索地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
         }
       "
     />
@@ -236,19 +250,7 @@ async function handleLogout() {
           city = loc.city;
           mapFocus = loc;
           route = 'explore';
-          notify(`已在高德地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
-        }
-      "
-    />
-
-    <IntelHubView
-      v-else-if="route === 'intel'"
-      @open-on-map="
-        (loc) => {
-          city = loc.city;
-          mapFocus = loc;
-          route = 'explore';
-          notify(`已定位至 ${loc.city} · ${loc.placeName}`);
+          notify(`已在探索地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
         }
       "
     />
