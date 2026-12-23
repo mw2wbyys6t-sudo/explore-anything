@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { AgentChatResponse, TripRecord, TripStopRecord } from '../../types';
 import { userIntent } from '../../utils/human';
@@ -52,9 +52,19 @@ const listening = ref(false);
 const speaking = ref(false);
 let stopRec: (() => void) | null = null;
 
+const chatBoxRef = ref<HTMLElement | null>(null);
+
+function scrollChatBottom() {
+  void nextTick(() => {
+    if (chatBoxRef.value) {
+      chatBoxRef.value.scrollTop = chatBoxRef.value.scrollHeight;
+    }
+  });
+}
+
 const QUICK_ASKS = [
   '杭州哪家咖啡适合带电脑办公？',
-  '最近有什么 AI 比赛或免费 API？',
+  '推荐杭州两个适合看书的地方',
   '记住我喜欢人少安静的地方',
   '你还记得我喜欢什么吗？',
   '帮我规划周末两天杭州慢游行程',
@@ -105,6 +115,7 @@ async function loadMemory() {
     const r = await v1Api.getAgentMemory();
     memoryState.value = r.memory;
     chatHistory.value = r.history;
+    scrollChatBottom();
   } catch {
     // ignore
   }
@@ -143,16 +154,32 @@ async function clearPreferences() {
 }
 
 async function runAgent(text: string) {
-  if (!text.trim() || loading.value || clearingMemory.value) return;
+  const clean = text.trim();
+  if (!clean || loading.value || clearingMemory.value) return;
   loading.value = true;
   msg.value = '';
+  // Optimistically show the user message and scroll right to the newest turn
+  const tempId = -Date.now();
+  chatHistory.value = [...chatHistory.value, { id: tempId, role: 'user', content: clean, sources: [] }];
+  prompt.value = '';
+  scrollChatBottom();
   try {
-    const res = await v1Api.agentChat(text, props.city);
+    const res = await v1Api.agentChat(clean, props.city);
     agentResult.value = res;
     editableStops.value = res.suggestedTrip?.stops ?? [];
-    await loadMemory();
+    if (props.signedIn) {
+      await loadMemory();
+    } else {
+      chatHistory.value = [
+        ...chatHistory.value,
+        { id: tempId - 1, role: 'assistant', content: res.reply, sources: res.knowledgeSources ?? [] },
+      ];
+      scrollChatBottom();
+    }
   } catch (err) {
-    msg.value = err instanceof Error ? err.message : 'Agent 调用失败';
+    chatHistory.value = chatHistory.value.filter((t) => t.id !== tempId);
+    prompt.value = clean;
+    msg.value = err instanceof Error ? err.message : '对话请求暂时失败，请稍后重试';
   } finally {
     loading.value = false;
   }
@@ -268,13 +295,13 @@ watch(
         <input
           v-model="prompt"
           style="flex: 1; min-width: 200px; border: none; background: transparent; padding: 8px 10px; font-size: 13.5px; outline: none"
-          placeholder="问任何问题：找安静咖啡、查破界比赛、记住你的忌口、或规划多日行程..."
+          placeholder="问任何问题：找安静咖啡、推荐书店、记住你的喜好、或规划多日行程..."
         />
         <select v-model="timbre" class="glass-pill" aria-label="选择播报音色" @change="saveTimbre(timbre)">
           <option v-for="t in VOICE_TIMBRES" :key="t.id" :value="t.id">{{ t.label }}</option>
         </select>
         <button type="submit" class="glass-btn-primary" :disabled="loading">
-          {{ loading ? '检索记忆与知识库...' : '发送提问' }}
+          {{ loading ? '思考与检索中...' : '发送提问' }}
         </button>
       </form>
 
@@ -292,7 +319,11 @@ watch(
       </div>
 
       <!-- 长上下文多轮对话流 -->
-      <div v-if="chatHistory.length" style="display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding: 4px 2px">
+      <div
+        v-if="chatHistory.length"
+        ref="chatBoxRef"
+        style="display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding: 4px 2px; scroll-behavior: smooth"
+      >
         <div
           v-for="turn in chatHistory"
           :key="turn.id"

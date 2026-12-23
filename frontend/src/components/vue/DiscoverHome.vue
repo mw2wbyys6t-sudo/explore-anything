@@ -103,18 +103,21 @@ const tickerText = computed(() => {
 });
 
 const personalizedRecs = ref<Awaited<ReturnType<typeof v1Api.personalizedRecommendations>> | null>(null);
+let loadSeq = 0;
 
 async function loadData() {
+  const seq = ++loadSeq;
+  const targetCity = props.city;
   loading.value = true;
   try {
     const [actRes, patRes, postRes, merRes, recRes] = await Promise.all([
-      v1Api.listActivities({ city: props.city }).catch(() => ({ activities: [] as ActivityRecord[] })),
-      v1Api.getMatchingRecommendations({ city: props.city }).catch(() => ({ recommendations: [] as PartnerRecommendation[] })),
+      v1Api.listActivities({ city: targetCity }).catch(() => ({ activities: [] as ActivityRecord[] })),
+      v1Api.getMatchingRecommendations({ city: targetCity }).catch(() => ({ recommendations: [] as PartnerRecommendation[] })),
       v1Api.listPosts().catch(() => ({ posts: [] as MomentPostRecord[] })),
       v1Api.getPublicMerchants().catch(() => ({ coupons: [] as typeof coupons.value })),
       v1Api
         .personalizedRecommendations({
-          city: props.city,
+          city: targetCity,
           identity: userIntent.value?.identity,
           goal: userIntent.value?.goal,
           pace: userIntent.value?.pace,
@@ -122,16 +125,18 @@ async function loadData() {
         })
         .catch(() => null),
     ]);
+    if (seq !== loadSeq) return;
     activities.value = actRes.activities.slice(0, 6);
     partners.value = patRes.recommendations.slice(0, 3);
     const all = postRes.posts;
-    posts.value = [...all.filter((p) => p.city === props.city), ...all.filter((p) => p.city !== props.city)].slice(0, 4);
+    posts.value = [...all.filter((p) => p.city === targetCity), ...all.filter((p) => p.city !== targetCity)].slice(0, 4);
     coupons.value = (merRes.coupons ?? []).slice(0, 2);
     personalizedRecs.value = recRes;
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
-  pulse.value = await v1Api.getPulse(props.city).catch(() => null);
+  const nextPulse = await v1Api.getPulse(targetCity).catch(() => null);
+  if (seq === loadSeq) pulse.value = nextPulse;
 }
 
 onMounted(() => {

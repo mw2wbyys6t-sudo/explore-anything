@@ -84,7 +84,7 @@ export async function toolSearchPlaces(args: {
         return {
           ok: true,
           data: pois.slice(0, limit),
-          summary: `高德 POI 搜索「${args.keywords}」(${preset.name}) 返回 ${pois.length} 个真实地点`,
+          summary: `实景地点搜索「${args.keywords}」(${preset.name}) 返回 ${pois.length} 个真实地点`,
         };
       }
     } catch {
@@ -127,7 +127,7 @@ export async function toolNearbyPlaces(args: {
       return {
         ok: true,
         data: pois,
-        summary: `高德周边检索(${radius}m)返回 ${pois.length} 个地点`,
+        summary: `周边检索(${radius}m)返回 ${pois.length} 个地点`,
       };
     } catch {
       // fallback
@@ -181,7 +181,7 @@ export async function toolPlanRoute(args: {
           return {
             ok: true,
             data: res,
-            summary: `高德公交路线：${(res.distance / 1000).toFixed(1)}km，约 ${Math.round(res.duration / 60)} 分钟`,
+            summary: `公交路线：${(res.distance / 1000).toFixed(1)}km，约 ${Math.round(res.duration / 60)} 分钟`,
           };
         }
       } else {
@@ -190,7 +190,7 @@ export async function toolPlanRoute(args: {
           return {
             ok: true,
             data: res,
-            summary: `高德${args.mode === 'walking' ? '步行' : args.mode === 'bicycling' ? '骑行' : '驾车'}路线：${(res.distance / 1000).toFixed(1)}km，约 ${Math.round(res.duration / 60)} 分钟`,
+            summary: `${args.mode === 'walking' ? '步行' : args.mode === 'bicycling' ? '骑行' : '驾车'}路线：${(res.distance / 1000).toFixed(1)}km，约 ${Math.round(res.duration / 60)} 分钟`,
           };
         }
       }

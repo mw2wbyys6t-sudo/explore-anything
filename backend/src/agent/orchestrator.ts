@@ -43,8 +43,21 @@ const INTEREST_KEYWORDS: Array<{ tag: string; searchTerms: string[] }> = [
   { tag: '咖啡社交', searchTerms: ['独立咖啡馆', '手冲咖啡'] },
   { tag: '看展', searchTerms: ['美术馆', '博物馆', '艺术空间'] },
   { tag: '运动', searchTerms: ['公园绿道', '骑行道', '运动馆'] },
+  { tag: '阅读书店', searchTerms: ['独立书店', '图书馆', '书吧'] },
   { tag: '旅游', searchTerms: ['热门景点', '城市地标'] },
 ];
+
+function extractPlaceKeyword(message: string): string {
+  if (/看书|书店|阅读|书吧|自习|图书馆/.test(message)) return '独立书店';
+  if (/咖啡|办公|手冲|下午茶|café|cafe/i.test(message)) return '独立咖啡馆';
+  if (/展|美术馆|博物馆|画廊|艺术/.test(message)) return '美术馆';
+  if (/公园|绿道|散步|露营|徒步|湖边|自然/.test(message)) return '城市公园';
+  if (/运动|骑行|跑步|爬山|球/.test(message)) return '运动绿道';
+  if (/动漫|二次元|谷子|手办/.test(message)) return '动漫周边';
+  if (/摄影|拍照|胶片|日落/.test(message)) return '文化街区';
+  if (/吃|美食|小吃|火锅|餐厅|饭|串串|甜品/.test(message)) return '特色美食';
+  return message.replace(/推荐|杭州|上海|北京|成都|深圳|广州|两个|几个|哪里|有什么|适合|的地方|一下/g, '').trim().slice(0, 12) || '特色小店';
+}
 
 export function extractTravelNeeds(message: string, fallbackCity = '杭州'): ExtractedNeeds {
   const city = SUPPORTED_CITIES.find((c) => message.includes(c)) ?? fallbackCity;
@@ -73,6 +86,7 @@ export function extractTravelNeeds(message: string, fallbackCity = '杭州'): Ex
   if (/摄影|拍照|胶片|机位|日落/.test(message)) interests.push('摄影');
   if (/咖啡|手冲|下午茶|café|cafe/i.test(message)) interests.push('咖啡社交');
   if (/看展|美术馆|博物馆|艺术|画廊/.test(message)) interests.push('看展');
+  if (/看书|书店|阅读|书吧|图书馆/.test(message)) interests.push('阅读书店');
   if (/运动|徒步|骑行|跑步|爬山/.test(message)) interests.push('运动');
   if (interests.length === 0) interests.push('旅游', '咖啡社交', '摄影');
 
@@ -152,9 +166,10 @@ export async function runCityMateAgent(input: {
     if (weatherRes) {
       traces.push({ tool: 'get_weather', input: { city: needs.city }, summary: weatherRes.summary, ok: weatherRes.ok });
     }
-    const poiSearch = await toolSearchPlaces({ keywords: input.message.slice(0, 18), city: needs.city, limit: 4 }).catch(() => null);
+    const placeKw = extractPlaceKeyword(input.message);
+    const poiSearch = await toolSearchPlaces({ keywords: placeKw, city: needs.city, limit: 4 }).catch(() => null);
     if (poiSearch) {
-      traces.push({ tool: 'search_places', input: { keywords: input.message.slice(0, 18), city: needs.city }, summary: poiSearch.summary, ok: poiSearch.ok });
+      traces.push({ tool: 'search_places', input: { keywords: placeKw, city: needs.city }, summary: poiSearch.summary, ok: poiSearch.ok });
     }
 
     const answer = await buildKnowledgeMemoryAnswer({
@@ -169,7 +184,7 @@ export async function runCityMateAgent(input: {
     });
 
     const sourceTags: string[] = [...new Set(kbHits.map((h) => h.sourceType))];
-    if (poiSearch?.data.length) sourceTags.unshift('高德POI');
+    if (poiSearch?.data.length) sourceTags.unshift('实景地点');
     if (mem.favoriteTags.length || mem.customNotes.length) sourceTags.push('长期记忆');
 
     if (userId !== undefined) {
@@ -339,7 +354,7 @@ export async function runCityMateAgent(input: {
 
   // Build grounded reply (clean plain text without raw ** asterisks)
   const lines: string[] = [];
-  lines.push(`已为你调用高德地图与 CityMate 平台数据，规划「${tripTitle}」（${needs.relaxedPace ? '轻松慢节奏' : '均衡探索'}）：`);
+  lines.push(`已为你融合实时空间与同城数据，规划「${tripTitle}」（${needs.relaxedPace ? '轻松慢节奏' : '均衡探索'}）：`);
   if (weatherRes.ok && weatherRes.data) {
     lines.push(`• 目的地天气：${weatherRes.data.city} ${weatherRes.data.weather} ${weatherRes.data.temperature}°C`);
   }
@@ -347,7 +362,7 @@ export async function runCityMateAgent(input: {
   lines.push(`• 预算估算依据：${budgetRes.data.basis}`);
 
   if (stops.length > 0) {
-    lines.push('\n每日真实地点安排（均来自高德 POI 检索，可编辑保存）：');
+    lines.push('\n每日真实地点安排（均来自实景检索，可编辑保存）：');
     for (let d = 1; d <= needs.days; d++) {
       const dayStops = stops.filter((s) => s.dayIndex === d);
       if (dayStops.length === 0) continue;
@@ -356,7 +371,7 @@ export async function runCityMateAgent(input: {
   }
 
   if (matchedActivities.length > 0) {
-    lines.push(`\n${needs.city}可报名同频活动（来自 CityMate 真实活动库）：`);
+    lines.push(`\n${needs.city}可报名同频活动（来自站内真实活动库）：`);
     for (const a of matchedActivities.slice(0, 2)) {
       lines.push(`• 「${a.title}」@${a.placeName}（${a.memberCount}/${a.capacity}人 · 人均¥${a.budgetPerPerson}）`);
     }
@@ -382,7 +397,7 @@ export async function runCityMateAgent(input: {
     }
   }
 
-  const knowledgeSources = ['高德POI', '高德路线', ...(userId === undefined ? [] : ['长期记忆'])];
+  const knowledgeSources = ['实景地点', '路线测算', ...(userId === undefined ? [] : ['长期记忆'])];
   if (userId !== undefined) {
     appendAgentChatTurn(userId, 'user', input.message, needs.city);
     appendAgentChatTurn(userId, 'assistant', finalReply, needs.city, knowledgeSources);
@@ -532,7 +547,7 @@ async function buildKnowledgeMemoryAnswer(ctx: {
   } else {
     if (ctx.weatherSummary) lines.push(`先看一眼实况：${ctx.weatherSummary}。`);
     if (ctx.mem.favoriteTags.length || ctx.mem.customNotes.length) {
-      lines.push(`结合我记住的你的偏好（${[...ctx.mem.favoriteTags.slice(0, 3), ...ctx.mem.customNotes.slice(0, 1)].join(' · ')}），帮你查了知识库和高德实时点位：`);
+      lines.push(`结合我记住的你的偏好（${[...ctx.mem.favoriteTags.slice(0, 3), ...ctx.mem.customNotes.slice(0, 1)].join(' · ')}），帮你查了知识库和实时空间点位：`);
     }
     if (ctx.kbHits.length) {
       lines.push('\n【知识库与社区参考】');
@@ -541,7 +556,7 @@ async function buildKnowledgeMemoryAnswer(ctx: {
       }
     }
     if (ctx.pois.length) {
-      lines.push(`\n【${ctx.city}高德实时推荐点位】`);
+      lines.push(`\n【${ctx.city}实时推荐点位】`);
       for (const p of ctx.pois.slice(0, 4)) {
         lines.push(`• ${p.name}（${p.adname || ctx.city} · ${p.address}${p.rating ? ` · ★${p.rating.toFixed(1)}` : ''}）`);
       }

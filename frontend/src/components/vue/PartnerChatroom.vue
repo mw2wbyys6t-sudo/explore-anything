@@ -30,9 +30,11 @@ const msgType = ref<'text' | 'invite'>('text');
 const sending = ref(false);
 const errorMsg = ref('');
 const connected = ref(false);
+const pollHealthy = ref(false);
 const listRef = ref<HTMLDivElement | null>(null);
 
 let es: EventSource | null = null;
+let pollTimer: number | undefined;
 
 function scrollToBottom() {
   void nextTick(() => {
@@ -40,13 +42,17 @@ function scrollToBottom() {
   });
 }
 
-async function load() {
+async function load(silent = false) {
   try {
     const res = await v1Api.listCityChat(props.city, channel.value);
+    const prevLast = messages.value[messages.value.length - 1]?.id;
+    const nextLast = res.messages[res.messages.length - 1]?.id;
     messages.value = res.messages;
-    scrollToBottom();
+    pollHealthy.value = true;
+    if (!silent || prevLast !== nextLast) scrollToBottom();
   } catch {
-    errorMsg.value = '聊天室消息加载失败，稍后再试';
+    pollHealthy.value = false;
+    if (!silent) errorMsg.value = '聊天室消息加载失败，稍后再试';
   }
 }
 
@@ -54,6 +60,9 @@ function connectStream() {
   es?.close();
   try {
     es = new EventSource(`/api/v1/chatroom/stream?city=${encodeURIComponent(props.city)}`);
+    es.onopen = () => {
+      connected.value = true;
+    };
     es.addEventListener('connected', () => {
       connected.value = true;
     });
@@ -108,10 +117,14 @@ async function send(text?: string) {
 onMounted(() => {
   void load();
   connectStream();
+  pollTimer = window.setInterval(() => {
+    if (!connected.value) void load(true);
+  }, 5000);
 });
 
 onUnmounted(() => {
   es?.close();
+  if (pollTimer) clearInterval(pollTimer);
 });
 
 watch(() => props.city, () => {
@@ -119,16 +132,18 @@ watch(() => props.city, () => {
   connectStream();
 });
 
-watch(channel, load);
+watch(channel, () => void load());
 </script>
 
 <template>
   <div class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 12px">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
       <div style="display: flex; align-items: center; gap: 8px">
-        <span :style="{ background: connected ? '#10b981' : '#f59e0b' }" style="width: 8px; height: 8px; border-radius: 50%" />
+        <span :style="{ background: connected ? '#10b981' : pollHealthy ? '#2563eb' : '#f59e0b' }" style="width: 8px; height: 8px; border-radius: 50%" />
         <strong style="font-size: 16px">{{ city }} · 同频搭子聊天室</strong>
-        <span class="glass-tag" :class="connected ? 'green' : 'amber'">{{ connected ? '实时同步中' : '自动重连中' }}</span>
+        <span class="glass-tag" :class="connected ? 'green' : pollHealthy ? 'blue' : 'amber'">
+          {{ connected ? '实时同步中' : pollHealthy ? '在线轮询同步' : '自动重连中' }}
+        </span>
       </div>
       <div style="display: flex; gap: 6px; flex-wrap: wrap">
         <button

@@ -1752,6 +1752,7 @@ export function createV1Router(): Router {
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
     });
+    res.flushHeaders?.();
     res.write(`event: connected\ndata: ${JSON.stringify({ city, at: new Date().toISOString() })}\n\n`);
 
     const onMsg = (msg: { city: string }) => {

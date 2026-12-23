@@ -33,9 +33,9 @@ export interface KnowledgeHit {
 
 const BUILTIN_KB: Array<{ keywords: string[]; title: string; snippet: string }> = [
   {
-    keywords: ['高德', '地图', '路线', '步行圈', '热力', '导航'],
-    title: '栖境高德空间能力指南',
-    snippet: '「漫游·地图」集成了高德 POI 检索、15 分钟步行可达圈（约 1200 米）、实况天气、步行/骑行/公交/打车四模式耗时对比，以及区域盲区雷达分析。',
+    keywords: ['地图', '路线', '步行圈', '热力', '导航'],
+    title: '栖境实时空间能力指南',
+    snippet: '「漫游·地图」集成了实景地点检索、15 分钟步行可达圈（约 1200 米）、实况天气、步行/骑行/公交/打车四模式耗时对比，以及区域盲区雷达分析。',
   },
   {
     keywords: ['opc', '一人公司', '独立开发', 'api', '比赛', '黑客松', '信息差'],
