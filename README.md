@@ -4,8 +4,7 @@
 
 **栖境 · CityMate** 是一个基于 **Vue 3（琉璃玻璃质感 Glassmorphism）+ Express + 高德开放平台 + 专用 AI Agent** 构建的城市探索、地理社交与跨行业资源发现平台。平台将高德实时空间能力、3D 立体数字形象、同频搭子匹配、AI 行程规划以及全行业实时情报枢纽（AI 赛事、OPC 社区、免费 API、全行业展会商机与创业补贴）融为一体。
 
-体验链接：explore-anything.onrender.com
----
+
 
 ## 适用对象
 
