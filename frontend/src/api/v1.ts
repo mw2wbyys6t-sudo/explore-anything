@@ -285,7 +285,7 @@ export const v1Api = {
         estimatedMonthlyRevenue: number;
       };
       monetizationStreams: Array<{ name: string; model: string; unit: string; status: string }>;
-      rubricHighlights: Array<{ dimension: string; scoreRef: string; evidence: string }>;
+      capabilityHighlights: Array<{ dimension: string; scoreRef: string; evidence: string }>;
     }>('/api/v1/business/snapshot'),
   getMerchantStats: () =>
     v1Fetch<{
@@ -554,4 +554,139 @@ export const v1Api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  // DeepSeek Reasoning & Visual Exploration Engine
+  getReasoningStatus: () =>
+    v1Fetch<{ enabled: boolean; provider: string; model: string; deepModel: string; contextWindow: string }>(
+      '/api/v1/reasoning/status'
+    ),
+  runReasoningExplore: (payload: { query: string; city: string; radius?: number; mode?: 'flash' | 'deep' }) =>
+    v1Fetch<{ result: ReasoningExploreResult }>('/api/v1/reasoning/explore', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listReasoningHistory: (limit = 20) =>
+    v1Fetch<{ history: ReasoningHistoryEntry[] }>(`/api/v1/reasoning/history?limit=${limit}`),
+  getReasoningHistoryItem: (id: number) =>
+    v1Fetch<{ result: ReasoningExploreResult }>(`/api/v1/reasoning/history/${id}`),
+  deleteReasoningHistoryItem: (id: number) =>
+    v1Fetch<{ deleted: boolean }>(`/api/v1/reasoning/history/${id}`, { method: 'DELETE' }),
 };
+
+export interface ReasoningNode {
+  id: string;
+  label: string;
+  type: 'query' | 'poi' | 'domain' | 'intel' | 'insight' | 'action';
+  weight: number;
+  detail: string;
+  lng?: number;
+  lat?: number;
+  url?: string;
+}
+
+export interface ReasoningHistoryEntry {
+  id: number;
+  query: string;
+  city: string;
+  mode: string;
+  headline: string;
+  modelUsed: string;
+  latencyMs: number;
+  createdAt: string;
+}
+
+export interface ReasoningExploreResult {
+  historyId?: number;
+  query: string;
+  city: string;
+  radius: number;
+  mode: 'flash' | 'deep';
+  modelUsed: string;
+  brainActive: boolean;
+  latencyMs: number;
+  tokenUsage: { promptTokens: number; completionTokens: number; reasoningTokens: number };
+  generatedAt: string;
+  headline: string;
+  executiveSummary: string;
+  rawReasoningContent: string;
+  reasoningSteps: Array<{ step: number; title: string; thought: string; evidenceSource: string }>;
+  knowledgeGraph: {
+    nodes: ReasoningNode[];
+    edges: Array<{ source: string; target: string; relation: string }>;
+  };
+  insights: Array<{
+    title: string;
+    category: '机会' | '盲区' | '趋势' | '避坑' | '跨界';
+    confidence: number;
+    detail: string;
+    evidence: string;
+  }>;
+  unexploredDomains: Array<{
+    name: string;
+    whyNew: string;
+    entryPath: string;
+    valuePotential: string;
+    difficulty: '低' | '中' | '高';
+    relatedPoiNames: string[];
+  }>;
+  actionPlan: Array<{
+    step: number;
+    horizon: '今天' | '本周' | '本月';
+    action: string;
+    expectedOutcome: string;
+    metric: string;
+  }>;
+  followUpQueries: string[];
+  charts: {
+    radarDomains: Array<{ domain: string; name: string; poiCount: number; blindSpotScore: number; opportunityTag: string }>;
+    ecosystem: Array<{ label: string; count: number; role: string }>;
+    priceBands: Array<{ band: string; count: number; pct: number }>;
+    ratingBuckets: Array<{ bucket: string; count: number }>;
+    kpis: {
+      opportunityScore: number;
+      opportunityGrade: string;
+      saturationIndex: number;
+      qualityGapIndex: number;
+      catchmentVitalityIndex: number;
+      competitorCount: number;
+      avgRating: number;
+      avgCost: number | null;
+      recommendedPriceBand: string;
+    };
+  };
+  sources: {
+    weather: { text: string; temperature: string; wind: string; outdoorTip: string };
+    amapSource: string;
+    pois: Array<{
+      id: string;
+      name: string;
+      address: string;
+      lng: number;
+      lat: number;
+      domainLabel: string;
+      rating: number;
+      cost: number | null;
+      noveltyLevel: string;
+      reason: string;
+    }>;
+    intel: Array<{
+      id: number;
+      title: string;
+      category: string;
+      city: string;
+      summary: string;
+      highlight: string;
+      url: string;
+    }>;
+    activities: Array<{
+      id: number;
+      title: string;
+      category: string;
+      placeName: string;
+      memberCount: number;
+      maxParticipants: number;
+    }>;
+    momentCount: number;
+    extractedKeywords: string[];
+  };
+}

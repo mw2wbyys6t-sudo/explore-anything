@@ -17,6 +17,7 @@ import TripsAgentView from './components/vue/TripsAgentView.vue';
 import VoiceCompanionModal from './components/vue/VoiceCompanionModal.vue';
 import VrSceneModal from './components/vue/VrSceneModal.vue';
 import CommercialReportModal from './components/vue/CommercialReportModal.vue';
+import ReasoningEngineView from './components/vue/ReasoningEngineView.vue';
 import type { RuntimeConfigInfo, UserFullProfile, UserProfile } from './types';
 
 export interface MapFocusTarget {
@@ -34,6 +35,7 @@ const config = ref<RuntimeConfigInfo | null>(null);
 const fullUser = ref<UserFullProfile | null>(null);
 const unreadNotifs = ref(0);
 const agentPrompt = ref<string | undefined>(undefined);
+const reasoningQuery = ref<string | undefined>(undefined);
 const mapFocus = ref<MapFocusTarget | null>(null);
 const activityModalId = ref<number | null>(null);
 const createOpen = ref(false);
@@ -172,6 +174,23 @@ async function handleLogout() {
       @open-vr="(sid, t) => openVrScene(sid, t)"
       @open-report="(kw) => openCommercialReport(kw)"
       @require-login="() => { viewStage = 'login'; }"
+    />
+
+    <ReasoningEngineView
+      v-else-if="route === 'reasoning'"
+      :city="city"
+      :signed-in="Boolean(fullUser)"
+      :initial-query="reasoningQuery"
+      @consume-query="reasoningQuery = undefined"
+      @city-change="(c) => (city = c)"
+      @open-on-map="
+        (loc) => {
+          city = loc.city;
+          mapFocus = loc;
+          route = 'explore';
+          notify(`已在高德地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
+        }
+      "
     />
 
     <PartnersView

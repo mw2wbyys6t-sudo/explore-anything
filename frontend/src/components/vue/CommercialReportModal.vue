@@ -14,7 +14,7 @@ const emit = defineEmits<{
   (e: 'navigate', r: CityMateRoute): void;
 }>();
 
-const activeTab = ref<'spatial' | 'roi' | 'business' | 'rubric'>('spatial');
+const activeTab = ref<'spatial' | 'roi' | 'business' | 'pillars'>('spatial');
 const analysisCity = ref(props.city);
 const analysisKeyword = ref(props.keyword || '咖啡');
 const radius = ref(3000);
@@ -178,12 +178,12 @@ function printReport() {
   window.print();
 }
 
-const RUBRIC_ROUTES: Record<string, CityMateRoute> = {
-  平台熟练度: 'explore',
-  分析深度: 'explore',
-  场景创新: 'partners',
-  业务价值: 'merchant',
-  表达质量: 'discover',
+const CAPABILITY_ROUTES: Record<string, CityMateRoute> = {
+  高德空间底座: 'explore',
+  量化分析深度: 'explore',
+  多元场景融合: 'partners',
+  商业价值闭环: 'merchant',
+  决策表达导出: 'discover',
 };
 
 watch(
@@ -204,7 +204,7 @@ watch(
       class="glass-panel-strong"
       role="dialog"
       aria-modal="true"
-      aria-label="高德空间商业分析与 V2 评审报告"
+      aria-label="高德空间商业洞察与决策报告"
       style="width: min(1060px, 96vw); max-height: 92vh; overflow-y: auto; border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 14px"
       @click.stop
     >
@@ -212,14 +212,14 @@ watch(
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap">
         <div>
           <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px">
-            <span class="glass-tag blue">V2 图师认证评审标准</span>
+            <span class="glass-tag blue">实时空间数据引擎</span>
             <span class="glass-tag green">高德空间商业决策工作台</span>
           </div>
           <h3 style="margin: 0; font-size: 21px; font-weight: 800">
             {{ analysisCity }}「{{ analysisKeyword }}」商业洞察与价值报告
           </h3>
           <p style="margin: 4px 0 0; font-size: 12.5px; color: var(--ink-muted)">
-            打通「平台熟练度 · 分析深度 · 场景创新 · 业务价值 · 表达质量」五维量化评分与真实变现闭环
+            融合高德实时空间数据、商圈生态结构、单店 ROI 测算与本地商业变现闭环
           </p>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
@@ -252,7 +252,7 @@ watch(
         <button type="button" :class="activeTab === 'spatial' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'spatial'">空间选址与生态分析</button>
         <button type="button" :class="activeTab === 'roi' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'roi'">单店 ROI 测算器</button>
         <button type="button" :class="activeTab === 'business' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'business'">商业闭环与平台变现</button>
-        <button type="button" :class="activeTab === 'rubric' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'rubric'">V2 认证五维对照</button>
+        <button type="button" :class="activeTab === 'pillars' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'pillars'">核心能力全景</button>
       </div>
 
       <!-- Tab 1: Spatial Depth -->
@@ -353,7 +353,7 @@ watch(
         </div>
 
         <div v-if="report?.amapCapabilities?.length" class="glass-panel" style="padding: 16px">
-          <strong style="font-size: 14px; display: block; margin-bottom: 8px">高德开放平台全能力调用清单（平台熟练度证明）</strong>
+          <strong style="font-size: 14px; display: block; margin-bottom: 8px">高德开放平台全能力调用清单</strong>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px">
             <div v-for="cap in report.amapCapabilities" :key="cap" style="font-size: 12.5px; padding: 6px 10px; border-radius: 8px; background: rgba(236,253,245,0.72); color: #065f46">
               {{ cap }}
@@ -362,11 +362,11 @@ watch(
         </div>
       </template>
 
-      <!-- Tab 4: V2 Rubric Mapping -->
-      <template v-else-if="activeTab === 'rubric' && biz">
+      <!-- Tab 4: Core Capabilities -->
+      <template v-else-if="activeTab === 'pillars' && biz">
         <div class="glass-panel" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
-          <strong style="font-size: 15px">对照 V2 图师认证评审（80分+）与首席初赛 TOP 10 评分维度</strong>
-          <div v-for="item in biz.rubricHighlights" :key="item.dimension" style="padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.72); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+          <strong style="font-size: 15px">栖境 · 平台核心能力矩阵</strong>
+          <div v-for="item in biz.capabilityHighlights" :key="item.dimension" style="padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.72); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
             <div style="flex: 1; min-width: 240px">
               <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 3px">
                 <strong style="font-size: 14px">{{ item.dimension }}</strong>
@@ -378,7 +378,7 @@ watch(
               type="button"
               class="glass-btn-secondary"
               style="font-size: 12px; padding: 5px 12px"
-              @click="emit('navigate', RUBRIC_ROUTES[item.dimension] || 'explore'); emit('close')"
+              @click="emit('navigate', CAPABILITY_ROUTES[item.dimension] || 'explore'); emit('close')"
             >
               前往实测 →
             </button>

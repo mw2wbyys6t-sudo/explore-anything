@@ -178,6 +178,7 @@ watch(
 
         <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center">
           <button type="button" class="glass-btn-primary" @click="emit('navigate', 'explore')">看看{{ city }}附近</button>
+          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'reasoning')">灵枢 · AI 推理引擎</button>
           <button type="button" class="glass-btn-secondary" @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', `${city}实景全景`)">VR 实景先看</button>
           <button type="button" class="glass-btn-secondary" @click="emit('openReport', '咖啡')">商业分析与 ROI 报告</button>
           <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">找个人一起</button>

@@ -238,11 +238,11 @@ test('商业闭环快照与优惠券领券核销码接口正常运作', async ()
     const snap = (await snapRes.json()) as {
       metrics: { userCount: number; estimatedExposure: number };
       monetizationStreams: unknown[];
-      rubricHighlights: unknown[];
+      capabilityHighlights: unknown[];
     };
     assert.ok(snap.metrics.userCount >= 1);
     assert.equal(snap.monetizationStreams.length, 4);
-    assert.equal(snap.rubricHighlights.length, 5);
+    assert.equal(snap.capabilityHighlights.length, 5);
 
     const unauthClaim = await fetch(`${baseUrl}/api/v1/merchants/coupons/1/claim`, { method: 'POST' });
     assert.equal(unauthClaim.status, 401);
@@ -265,6 +265,33 @@ test('商业闭环快照与优惠券领券核销码接口正常运作', async ()
     }
   } finally {
     db.prepare('DELETE FROM sessions WHERE token = ?').run(tok);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('灵枢 DeepSeek 推理引擎状态、参数校验与历史鉴权正常运作', async () => {
+  initDatabase();
+  const server = createApp().listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  const baseUrl = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+  try {
+    const statusRes = await fetch(`${baseUrl}/api/v1/reasoning/status`);
+    assert.equal(statusRes.status, 200);
+    const status = (await statusRes.json()) as { enabled: boolean; provider: string; model: string };
+    assert.equal(typeof status.enabled, 'boolean');
+    assert.ok(status.model.length > 0);
+
+    const badRes = await fetch(`${baseUrl}/api/v1/reasoning/explore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: '   ', city: '杭州' }),
+    });
+    assert.equal(badRes.status, 400);
+
+    const histUnauth = await fetch(`${baseUrl}/api/v1/reasoning/history`);
+    assert.equal(histUnauth.status, 401);
+  } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

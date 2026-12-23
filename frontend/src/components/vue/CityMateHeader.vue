@@ -5,6 +5,7 @@ import AnimeAvatar from './AnimeAvatar.vue';
 export type CityMateRoute =
   | 'discover'
   | 'explore'
+  | 'reasoning'
   | 'partners'
   | 'trips'
   | 'moments'
@@ -34,6 +35,7 @@ const CITIES = ['杭州', '上海', '成都', '北京', '广州', '深圳'];
 const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
   { id: 'discover', label: '拾光 · 首页' },
   { id: 'explore', label: '漫游 · 地图' },
+  { id: 'reasoning', label: '灵枢 · 推理' },
   { id: 'partners', label: '同频 · 搭子' },
   { id: 'trips', label: '循迹 · 规划' },
   { id: 'moments', label: '风物 · 动态' },
@@ -64,7 +66,7 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
       </button>
     </nav>
 
-    <div class="glass-header-actions" style="display: flex; align-items: center; gap: 8px; flex-shrink: 1">
+    <div class="glass-header-actions">
       <select
         class="glass-pill"
         :value="city"
@@ -111,7 +113,7 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
           <AnimeAvatar :config="user.avatarConfig" :size="26" />
           <span>{{ user.displayName.split('·')[0].trim() }}</span>
         </button>
-        <button type="button" class="glass-btn-secondary" @click="emit('logout')">退出登录</button>
+        <button type="button" class="glass-btn-secondary" @click="emit('logout')">退出</button>
       </template>
 
       <button v-else type="button" class="glass-btn-primary" @click="emit('openLogin')">
@@ -129,8 +131,8 @@ const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
       :class="{ active: route === item.id }"
       @click="emit('navigate', item.id)"
     >
-      <span style="font-size: 13px; line-height: 1">{{ item.label.split('·')[0].trim() }}</span>
-      <span style="font-size: 10px; opacity: 0.78">{{ item.label.split('·')[1]?.trim() }}</span>
+      <span style="font-size: 11.5px; line-height: 1.1; white-space: nowrap">{{ item.label.split('·')[0].trim() }}</span>
+      <span style="font-size: 9.5px; opacity: 0.78; white-space: nowrap">{{ item.label.split('·')[1]?.trim() }}</span>
     </button>
   </nav>
 </template>

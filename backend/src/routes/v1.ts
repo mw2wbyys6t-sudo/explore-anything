@@ -1,5 +1,12 @@
 import { Router, type Request, type Response } from 'express';
-import { UPLOADS_DIR } from '../config.js';
+import { UPLOADS_DIR, getConfig, isDeepSeekEnabled } from '../config.js';
+import {
+  deleteReasoningHistory,
+  getReasoningHistoryById,
+  listReasoningHistory,
+  runReasoningExploration,
+  type ReasoningMode,
+} from '../engines/reasoningEngine.js';
 import { runCityMateAgent } from '../agent/orchestrator.js';
 import {
   addIntelItem,
@@ -1237,12 +1244,12 @@ export function createV1Router(): Router {
         { name: '探索家会员 & AI 规划增值包', model: '订阅制 SaaS', unit: '¥19 / 月（含无限记忆规划与高清 VR 导出）', status: '已具备长记忆智能体与行程导出' },
         { name: '商业选址与 ROI 分析报告', model: 'B 端轻量 SaaS', unit: '¥49 / 份 或 季度包', status: '已上线（含一键 Markdown / PDF 报告）' },
       ],
-      rubricHighlights: [
-        { dimension: '平台熟练度', scoreRef: '高德全栈', evidence: 'JS API 2.0、安全签名代理、POI 生态检索、四模式路线 ETA、MarkerCluster/HeatMap/步行圈、实况天气' },
-        { dimension: '分析深度', scoreRef: '量化模型', evidence: '商圈生态配比（办公/住宅/交通/竞品）、盲区雷达机会分、动态 ROI 盈亏平衡与回本周期测算' },
-        { dimension: '场景创新', scoreRef: '五维融合', evidence: '真实高德地图 × 3D VRM 栖伴动作语音 × 360° VR 双目云探 × 实时隐私雷达 × 破界情报收容箱' },
-        { dimension: '业务价值', scoreRef: '商业闭环', evidence: 'B2C2B 完整链路：商家入驻→发券→首页/地图曝光→用户领券核销→ROI 与经营数据回收' },
-        { dimension: '表达质量', scoreRef: '即演即用', evidence: '结构化商业分析报告一键导出 Markdown / 打印 PDF，全站琉璃视觉与六城实景无缝联动' },
+      capabilityHighlights: [
+        { dimension: '高德空间底座', scoreRef: '全能力接入', evidence: 'JS API 2.0、安全签名代理、POI 生态检索、四模式路线 ETA、MarkerCluster/HeatMap/步行圈、实况天气' },
+        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比（办公/住宅/交通/竞品）、盲区雷达机会分、动态 ROI 盈亏平衡与回本周期测算' },
+        { dimension: '多元场景融合', scoreRef: '空间联动', evidence: '真实高德地图 × 3D VRM 栖伴动作语音 × 360° VR 双目云探 × 实时隐私雷达 × 破界情报收容箱' },
+        { dimension: '商业价值闭环', scoreRef: '真实落库', evidence: 'B2C2B 完整链路：商家入驻→发券→首页/地图曝光→用户领券核销→ROI 与经营数据回收' },
+        { dimension: '决策表达导出', scoreRef: '一键导出', evidence: '结构化商业分析报告一键导出 Markdown / 打印 PDF，全站琉璃视觉与六城实景无缝联动' },
       ],
     });
   });
@@ -1759,6 +1766,80 @@ export function createV1Router(): Router {
       clearInterval(ping);
       realtimeBus.off('chat_message', onMsg);
     });
+  });
+
+  // ================== DeepSeek Reasoning & Exploration Engine ==================
+  router.get('/reasoning/status', (_req, res) => {
+    const cfg = getConfig();
+    res.json({
+      enabled: isDeepSeekEnabled() || cfg.llmApiKey.length > 0,
+      provider: isDeepSeekEnabled() ? 'DeepSeek' : cfg.llmApiKey ? 'OpenAI-Compatible' : 'Grounded-Local',
+      model: isDeepSeekEnabled() ? cfg.deepseekModel : cfg.llmModel,
+      deepModel: isDeepSeekEnabled() ? cfg.deepseekDeepModel : cfg.llmModel,
+      contextWindow: isDeepSeekEnabled() ? '1M' : 'Standard',
+    });
+  });
+
+  router.post('/reasoning/explore', async (req, res) => {
+    const b = req.body || {};
+    const query = String(b.query || '').trim();
+    if (!query || query.length > 600) {
+      res.status(400).json({ error: '请输入 1 至 600 字的探索问题或主题' });
+      return;
+    }
+    const city = typeof b.city === 'string' && b.city.trim() ? b.city.trim() : '杭州';
+    const radius = Number(b.radius) || 3000;
+    const mode: ReasoningMode = b.mode === 'deep' ? 'deep' : 'flash';
+    try {
+      const result = await runReasoningExploration({
+        query,
+        city,
+        radius,
+        mode,
+        userId: req.user?.id,
+      });
+      res.json({ result });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : '推理引擎运行失败' });
+    }
+  });
+
+  router.get('/reasoning/history', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    res.json({ history: listReasoningHistory(uid, Number(req.query.limit) || 20) });
+  });
+
+  router.get('/reasoning/history/:id', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: '无效的历史记录 ID' });
+      return;
+    }
+    const result = getReasoningHistoryById(uid, id);
+    if (!result) {
+      res.status(404).json({ error: '未找到该推理记录' });
+      return;
+    }
+    res.json({ result });
+  });
+
+  router.delete('/reasoning/history/:id', (req, res) => {
+    const uid = requireAuth(req, res);
+    if (!uid) return;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: '无效的历史记录 ID' });
+      return;
+    }
+    const ok = deleteReasoningHistory(uid, id);
+    if (!ok) {
+      res.status(404).json({ error: '未找到该推理记录' });
+      return;
+    }
+    res.json({ deleted: true });
   });
 
   return router;

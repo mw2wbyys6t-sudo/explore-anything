@@ -15,6 +15,10 @@ export interface RuntimeConfig {
   llmApiKey: string;
   llmBaseUrl: string;
   llmModel: string;
+  deepseekApiKey: string;
+  deepseekBaseUrl: string;
+  deepseekModel: string;
+  deepseekDeepModel: string;
 }
 
 const state: RuntimeConfig = {
@@ -25,6 +29,10 @@ const state: RuntimeConfig = {
   llmApiKey: (process.env.LLM_API_KEY || '').trim(),
   llmBaseUrl: (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').trim(),
   llmModel: (process.env.LLM_MODEL || 'gpt-4o-mini').trim(),
+  deepseekApiKey: (process.env.DEEPSEEK_API_KEY || '').trim(),
+  deepseekBaseUrl: (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim(),
+  deepseekModel: (process.env.DEEPSEEK_MODEL || 'deepseek-flash').trim(),
+  deepseekDeepModel: (process.env.DEEPSEEK_DEEP_MODEL || 'deepseek-v4-pro').trim(),
 };
 
 export function getConfig(): RuntimeConfig {
@@ -42,6 +50,16 @@ export function updateRuntimeConfig(partial: Partial<Omit<RuntimeConfig, 'port'>
   if (typeof partial.llmModel === 'string' && partial.llmModel.trim()) {
     state.llmModel = partial.llmModel.trim();
   }
+  if (typeof partial.deepseekApiKey === 'string') state.deepseekApiKey = partial.deepseekApiKey.trim();
+  if (typeof partial.deepseekBaseUrl === 'string' && partial.deepseekBaseUrl.trim()) {
+    state.deepseekBaseUrl = partial.deepseekBaseUrl.trim();
+  }
+  if (typeof partial.deepseekModel === 'string' && partial.deepseekModel.trim()) {
+    state.deepseekModel = partial.deepseekModel.trim();
+  }
+  if (typeof partial.deepseekDeepModel === 'string' && partial.deepseekDeepModel.trim()) {
+    state.deepseekDeepModel = partial.deepseekDeepModel.trim();
+  }
   return getConfig();
 }
 
@@ -50,7 +68,11 @@ export function isAmapLiveEnabled(): boolean {
 }
 
 export function isLlmEnabled(): boolean {
-  return state.llmApiKey.length > 0;
+  return state.llmApiKey.length > 0 || state.deepseekApiKey.length > 0;
+}
+
+export function isDeepSeekEnabled(): boolean {
+  return state.deepseekApiKey.length > 0;
 }
 
 export const UPLOADS_DIR = path.resolve(__dirname, '../uploads');
