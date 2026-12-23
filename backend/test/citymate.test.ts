@@ -223,3 +223,50 @@ test('实时雷达、多方式耗时估算与城市聊天室正常运作且保�
   }
 });
 
+test('商业闭环快照与优惠券领券核销码接口正常运作', async () => {
+  initDatabase();
+  const db = getDb();
+  const server = createApp().listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  const baseUrl = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+  const tok = `biz-test-${Date.now()}`;
+  const now = new Date().toISOString();
+  try {
+    const snapRes = await fetch(`${baseUrl}/api/v1/business/snapshot`);
+    assert.equal(snapRes.status, 200);
+    const snap = (await snapRes.json()) as {
+      metrics: { userCount: number; estimatedExposure: number };
+      monetizationStreams: unknown[];
+      rubricHighlights: unknown[];
+    };
+    assert.ok(snap.metrics.userCount >= 1);
+    assert.equal(snap.monetizationStreams.length, 4);
+    assert.equal(snap.rubricHighlights.length, 5);
+
+    const unauthClaim = await fetch(`${baseUrl}/api/v1/merchants/coupons/1/claim`, { method: 'POST' });
+    assert.equal(unauthClaim.status, 401);
+
+    const coupon = db.prepare('SELECT id, claimed_count FROM coupons LIMIT 1').get() as { id: number; claimed_count: number } | undefined;
+    if (coupon) {
+      db.prepare('INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, 1, ?, ?)').run(tok, Date.now() + 60_000, now);
+      const claimRes = await fetch(`${baseUrl}/api/v1/merchants/coupons/${coupon.id}/claim`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tok}` },
+      });
+      assert.ok(claimRes.status === 200 || claimRes.status === 201);
+      const claimData = (await claimRes.json()) as { code: string };
+      assert.ok(claimData.code.startsWith('CM-'));
+      // Clean up test claim if newly created
+      if (claimRes.status === 201) {
+        db.prepare('DELETE FROM coupon_claims WHERE coupon_id = ? AND user_id = 1').run(coupon.id);
+        db.prepare('UPDATE coupons SET claimed_count = ? WHERE id = ?').run(coupon.claimed_count, coupon.id);
+      }
+    }
+  } finally {
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(tok);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+

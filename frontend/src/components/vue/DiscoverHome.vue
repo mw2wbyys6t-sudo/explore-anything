@@ -23,8 +23,30 @@ const emit = defineEmits<{
   (e: 'launchAgent', prompt: string, targetCity: string): void;
   (e: 'openActivity', id: number): void;
   (e: 'openVr', sceneId: string, title: string): void;
+  (e: 'openReport', keyword?: string): void;
+  (e: 'requireLogin'): void;
   (e: 'openOnMap', loc: { city: string; placeName?: string; lng?: number; lat?: number }): void;
 }>();
+
+const claimedCodes = ref<Record<number, string>>({});
+const claimingId = ref<number | null>(null);
+const couponMsg = ref('');
+
+async function handleClaimCoupon(couponId: number) {
+  claimingId.value = couponId;
+  couponMsg.value = '';
+  try {
+    const res = await v1Api.claimCoupon(couponId);
+    claimedCodes.value = { ...claimedCodes.value, [couponId]: res.code };
+    couponMsg.value = res.alreadyClaimed
+      ? `你已领过该券，到店出示核销码：${res.code}`
+      : `领券成功！核销码：${res.code}（已同步至商家后台）`;
+  } catch (err) {
+    couponMsg.value = err instanceof Error ? err.message : '请先登录后领取优惠券';
+  } finally {
+    claimingId.value = null;
+  }
+}
 
 const CITY_VR_MAP: Record<string, string> = {
   杭州: 'hangzhou-westlake',
@@ -157,6 +179,7 @@ watch(
         <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center">
           <button type="button" class="glass-btn-primary" @click="emit('navigate', 'explore')">看看{{ city }}附近</button>
           <button type="button" class="glass-btn-secondary" @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', `${city}实景全景`)">VR 实景先看</button>
+          <button type="button" class="glass-btn-secondary" @click="emit('openReport', '咖啡')">商业分析与 ROI 报告</button>
           <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">找个人一起</button>
           <button type="button" class="glass-btn-secondary" @click="intentModalOpen = true">
             {{ userIntent ? `${IDENTITY_LABELS[userIntent.identity]} · 调整需求` : '告诉我你的身份与需求' }}
@@ -380,8 +403,20 @@ watch(
         </div>
         <div style="font-size: 13px; color: var(--accent-sapphire); font-weight: 600">{{ c.title }} · {{ c.discount_text }}</div>
         <p style="margin: 0; font-size: 12px; color: var(--ink-muted); line-height: 1.6">
-          这是商家付费的展示位。{{ c.city }}可用，到店报“栖境”即可。
+          {{ c.city }}认证门店专属合作券，点击领取生成核销码，领取量实时回流商家工作台。
         </p>
+        <div style="display: flex; gap: 8px; align-items: center; margin-top: auto; flex-wrap: wrap">
+          <button
+            type="button"
+            class="glass-btn-primary"
+            style="padding: 6px 12px; font-size: 12px"
+            :disabled="claimingId === c.id"
+            @click="handleClaimCoupon(c.id)"
+          >
+            {{ claimedCodes[c.id] ? `已领 · ${claimedCodes[c.id]}` : claimingId === c.id ? '领取中…' : '一键领券' }}
+          </button>
+          <span v-if="couponMsg" style="font-size: 11.5px; color: #047857; font-weight: 600">{{ couponMsg }}</span>
+        </div>
       </div>
     </div>
   </div>

@@ -257,9 +257,39 @@ export const v1Api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  claimCoupon: (couponId: number) =>
+    v1Fetch<{
+      alreadyClaimed: boolean;
+      code: string;
+      claimedCount: number;
+      totalCount: number;
+      title: string;
+    }>(`/api/v1/merchants/coupons/${couponId}/claim`, { method: 'POST' }),
+  getBusinessSnapshot: () =>
+    v1Fetch<{
+      generatedAt: string;
+      metrics: {
+        userCount: number;
+        activityCount: number;
+        signupCount: number;
+        merchantCount: number;
+        couponTotal: number;
+        couponClaimed: number;
+        postCount: number;
+        tripCount: number;
+        intelCount: number;
+        vaultCount: number;
+        chatCount: number;
+        estimatedExposure: number;
+        estimatedGmv: number;
+        estimatedMonthlyRevenue: number;
+      };
+      monetizationStreams: Array<{ name: string; model: string; unit: string; status: string }>;
+      rubricHighlights: Array<{ dimension: string; scoreRef: string; evidence: string }>;
+    }>('/api/v1/business/snapshot'),
   getMerchantStats: () =>
     v1Fetch<{
-      stats: { publishedActivities: number; totalSignups: number; estimatedExposure: number; conversionRatePct: number };
+      stats: { publishedActivities: number; totalSignups: number; couponClaims?: number; estimatedExposure: number; conversionRatePct: number };
     }>('/api/v1/merchants/statistics'),
   getAdminOverview: () =>
     v1Fetch<{

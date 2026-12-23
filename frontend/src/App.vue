@@ -16,6 +16,7 @@ import SocialModals from './components/vue/SocialModals.vue';
 import TripsAgentView from './components/vue/TripsAgentView.vue';
 import VoiceCompanionModal from './components/vue/VoiceCompanionModal.vue';
 import VrSceneModal from './components/vue/VrSceneModal.vue';
+import CommercialReportModal from './components/vue/CommercialReportModal.vue';
 import type { RuntimeConfigInfo, UserFullProfile, UserProfile } from './types';
 
 export interface MapFocusTarget {
@@ -41,11 +42,16 @@ const activeConversationId = ref<number | null>(null);
 const notificationsOpen = ref(false);
 const voiceOpen = ref(false);
 const vrState = ref<{ open: boolean; sceneId?: string; title?: string }>({ open: false });
+const reportState = ref<{ open: boolean; keyword?: string }>({ open: false });
 const toast = ref('');
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 function openVrScene(sceneId?: string, title?: string) {
   vrState.value = { open: true, sceneId, title };
+}
+
+function openCommercialReport(keyword?: string) {
+  reportState.value = { open: true, keyword };
 }
 
 function notify(msg: string) {
@@ -141,6 +147,8 @@ async function handleLogout() {
       "
       @open-activity="(id) => (activityModalId = id)"
       @open-vr="(sid, t) => openVrScene(sid, t)"
+      @open-report="(kw) => openCommercialReport(kw)"
+      @require-login="() => { viewStage = 'login'; }"
       @open-on-map="
         (loc) => {
           city = loc.city;
@@ -162,6 +170,7 @@ async function handleLogout() {
       @open-activity="(id) => (activityModalId = id)"
       @open-create-activity="createOpen = true"
       @open-vr="(sid, t) => openVrScene(sid, t)"
+      @open-report="(kw) => openCommercialReport(kw)"
       @require-login="() => { viewStage = 'login'; }"
     />
 
@@ -239,6 +248,7 @@ async function handleLogout() {
       @user-updated="(u) => (fullUser = u)"
       @navigate="(r) => (route = r)"
       @open-activity="(id) => (activityModalId = id)"
+      @open-report="(kw) => openCommercialReport(kw)"
     />
 
     <section v-else class="glass-container" style="max-width: 560px; margin-top: 40px">
@@ -285,6 +295,14 @@ async function handleLogout() {
           notify(`已定位至 ${loc.city} · ${loc.placeName}`);
         }
       "
+    />
+
+    <CommercialReportModal
+      :open="reportState.open"
+      :city="city"
+      :keyword="reportState.keyword"
+      @close="reportState.open = false"
+      @navigate="(r) => (route = r)"
     />
 
     <VoiceCompanionModal

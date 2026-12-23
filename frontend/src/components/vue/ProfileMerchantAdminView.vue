@@ -14,6 +14,7 @@ const emit = defineEmits<{
   (e: 'userUpdated', u: UserFullProfile): void;
   (e: 'navigate', r: CityMateRoute): void;
   (e: 'openActivity', id: number): void;
+  (e: 'openReport', keyword?: string): void;
 }>();
 
 const ALL_INTERESTS = ['摄影', '动漫', '美食', '咖啡社交', '看展', '运动', '旅游', '桌游', 'Citywalk'];
@@ -44,7 +45,7 @@ const saving = ref(false);
 const merchantInfo = ref<Record<string, unknown> | null>(null);
 const merchantCoupons = ref<Array<{ id: number; title: string; discount_text: string; valid_until: string; claimed_count: number; total_count: number }>>([]);
 const merchantActivities = ref<ActivityRecord[]>([]);
-const merchantStats = ref<{ publishedActivities: number; totalSignups: number; estimatedExposure: number } | null>(null);
+const merchantStats = ref<{ publishedActivities: number; totalSignups: number; couponClaims?: number; estimatedExposure: number } | null>(null);
 const applyForm = ref({ merchantName: '', storeName: '', city: '杭州', address: '', category: '咖啡社交', contact: '' });
 const couponForm = ref({ title: '', discountText: '满50减15', totalCount: 100 });
 
@@ -299,11 +300,17 @@ async function resolveReport(id: number) {
 
     <!-- Merchant Workbench -->
     <template v-else-if="tab === 'merchant'">
-      <h2 style="margin: 0 0 14px">商家工作台</h2>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px">
+        <h2 style="margin: 0">商家工作台</h2>
+        <button type="button" class="glass-btn-primary" @click="emit('openReport', '咖啡')">
+          打开商业分析与 ROI 测算报告
+        </button>
+      </div>
 
-      <div v-if="merchantStats" class="glass-grid-3" style="margin-bottom: 18px">
+      <div v-if="merchantStats" class="glass-grid-4" style="margin-bottom: 18px">
         <div class="glass-panel" style="padding: 18px"><span class="cm-note-meta">已发布活动</span><strong style="display:block;font-size:26px">{{ merchantStats.publishedActivities }}</strong></div>
         <div class="glass-panel" style="padding: 18px"><span class="cm-note-meta">累计报名人次</span><strong style="display:block;font-size:26px">{{ merchantStats.totalSignups }}</strong></div>
+        <div class="glass-panel" style="padding: 18px"><span class="cm-note-meta">优惠券领取数</span><strong style="display:block;font-size:26px;color:#059669">{{ merchantStats.couponClaims ?? 0 }}</strong></div>
         <div class="glass-panel" style="padding: 18px"><span class="cm-note-meta">地图预估曝光</span><strong style="display:block;font-size:26px">{{ merchantStats.estimatedExposure }}</strong></div>
       </div>
 

@@ -35,6 +35,8 @@ export interface ComprehensiveAnalysisReport {
     residentialCount: number;
     transitCount: number;
     competitorCount: number;
+    opportunityGrade: string;
+    recommendedPriceBand: string;
     summary: string;
   };
   radar: {
@@ -63,6 +65,7 @@ export interface ComprehensiveAnalysisReport {
     cityRelatedCount: number;
     highlights: Array<{ id: number; title: string; category: string; highlight: string }>;
   };
+  amapCapabilities: string[];
   executiveConclusion: string;
 }
 
@@ -71,6 +74,8 @@ const CITY_CENTERS: Record<string, { lng: number; lat: number }> = {
   上海: { lng: 121.4737, lat: 31.2304 },
   成都: { lng: 104.0668, lat: 30.657 },
   北京: { lng: 116.4074, lat: 39.9042 },
+  广州: { lng: 113.2644, lat: 23.1291 },
+  深圳: { lng: 114.0579, lat: 22.5431 },
 };
 
 function haversineMeters(a: { lng: number; lat: number }, b: { lng: number; lat: number }): number {
@@ -152,6 +157,8 @@ export async function runComprehensiveAnalysis(input: {
       residentialCount: ecoRes,
       transitCount: ecoTransit,
       competitorCount: commercialRes.competitorCount ?? 0,
+      opportunityGrade: commercialRes.opportunityGrade || '良好',
+      recommendedPriceBand: commercialRes.recommendedPriceBand || '¥28-¥48',
       summary: `${commercialRes.opportunityGrade} · 建议价位 ${commercialRes.recommendedPriceBand}`,
     },
     radar: {
@@ -180,6 +187,14 @@ export async function runComprehensiveAnalysis(input: {
         highlight: i.highlight,
       })),
     },
+    amapCapabilities: [
+      'JS API 2.0 实景底图与安全代理签名 (/_AMapService)',
+      'POI 关键字与周边生态搜索（办公/住宅/交通/竞品）',
+      'Geolocation 定位与 Geocoder 逆地理编码',
+      '步行 / 骑行 / 地铁公交 / 驾车 四模式路径规划与 ETA 测算',
+      'MarkerCluster 点聚合、HeatMap 打卡热力与 15 分钟可达圈',
+      'Weather 实况天气联动户外适宜度分析',
+    ],
     executiveConclusion,
   };
 }

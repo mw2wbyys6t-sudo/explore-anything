@@ -34,6 +34,7 @@ const emit = defineEmits<{
   (e: 'openActivity', id: number): void;
   (e: 'openCreateActivity'): void;
   (e: 'openVr', sceneId: string, title: string): void;
+  (e: 'openReport', keyword?: string): void;
   (e: 'requireLogin'): void;
   (e: 'consumeFocus'): void;
 }>();
@@ -1202,6 +1203,29 @@ onUnmounted(() => {
         <div style="font-size: 12px; color: var(--ink-secondary); line-height: 1.6; padding: 8px 10px; border-radius: 10px; background: rgba(239,246,255,0.75)">
           {{ deepReport.executiveConclusion }}
         </div>
+
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; font-size: 11px; text-align: center">
+          <div style="padding: 5px 4px; border-radius: 8px; background: rgba(255,255,255,0.7)">
+            <div class="cm-note-meta">办公</div>
+            <strong>{{ deepReport.commercial.officeCount }}</strong>
+          </div>
+          <div style="padding: 5px 4px; border-radius: 8px; background: rgba(255,255,255,0.7)">
+            <div class="cm-note-meta">住宅</div>
+            <strong>{{ deepReport.commercial.residentialCount }}</strong>
+          </div>
+          <div style="padding: 5px 4px; border-radius: 8px; background: rgba(255,255,255,0.7)">
+            <div class="cm-note-meta">交通</div>
+            <strong>{{ deepReport.commercial.transitCount }}</strong>
+          </div>
+          <div style="padding: 5px 4px; border-radius: 8px; background: rgba(255,255,255,0.7)">
+            <div class="cm-note-meta">竞品</div>
+            <strong>{{ deepReport.commercial.competitorCount }}</strong>
+          </div>
+        </div>
+
+        <button type="button" class="glass-btn-primary" style="width: 100%; font-size: 12.5px" @click="emit('openReport', searchQuery)">
+          打开完整商业分析与 ROI 测算
+        </button>
 
         <div style="display: flex; flex-direction: column; gap: 5px">
           <strong style="font-size: 12.5px">高德领域盲区雷达（越长机会越大）</strong>
