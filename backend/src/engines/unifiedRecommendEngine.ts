@@ -138,9 +138,9 @@ export async function runComprehensiveAnalysis(input: {
   const competitionIndex = Math.round(commercialRes.saturationIndex ?? 55);
   const transitScore = Math.min(100, Math.round(commercialRes.catchmentVitalityIndex ?? 74));
 
-  const ecoOffice = commercialRes.ecosystemComposition.find((e) => e.label.includes('办公'))?.count ?? 0;
-  const ecoRes = commercialRes.ecosystemComposition.find((e) => e.label.includes('住宅'))?.count ?? 0;
-  const ecoTransit = commercialRes.ecosystemComposition.find((e) => e.label.includes('交通'))?.count ?? 0;
+  const ecoOffice = commercialRes.ecosystemComposition.find((e) => /办公|写字楼/.test(e.label))?.count ?? 0;
+  const ecoRes = commercialRes.ecosystemComposition.find((e) => /住宅|社区/.test(e.label))?.count ?? 0;
+  const ecoTransit = commercialRes.ecosystemComposition.find((e) => /轨道|公交|地铁|交通/.test(e.label))?.count ?? 0;
 
   const executiveConclusion = `${city}（${commercialRes.districtLabel || city}）当前「${keyword}」业态综合机会分 ${overallScore}/100（${commercialRes.opportunityGrade}），周边已有 ${commercialRes.competitorCount} 家同类点位、${activities.length} 场活跃组局与 ${moments.length} 条真实探店打卡；雷达扫描显示「${topDomain?.label || '独立文化空间'}」盲区机会分最高（${topDomain?.blindSpotScore ?? 78} 分），建议价位带 ${commercialRes.recommendedPriceBand}，${outdoorSuitability}。`;
 

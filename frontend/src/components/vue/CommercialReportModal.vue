@@ -21,7 +21,13 @@ const radius = ref(3000);
 const loading = ref(false);
 const statusMsg = ref('');
 
-type CompReport = Awaited<ReturnType<typeof v1Api.comprehensiveAnalysis>>;
+type CompReport = Awaited<ReturnType<typeof v1Api.comprehensiveAnalysis>>['report'] & {
+  amapCapabilities?: string[];
+  commercial: Awaited<ReturnType<typeof v1Api.comprehensiveAnalysis>>['report']['commercial'] & {
+    opportunityGrade?: string;
+    recommendedPriceBand?: string;
+  };
+};
 type BizSnapshot = Awaited<ReturnType<typeof v1Api.getBusinessSnapshot>>;
 
 const report = ref<CompReport | null>(null);
@@ -92,7 +98,7 @@ async function loadAll() {
       }),
       v1Api.getBusinessSnapshot(),
     ]);
-    report.value = r;
+    report.value = r.report;
     biz.value = b;
   } catch (err) {
     statusMsg.value = err instanceof Error ? err.message : '分析报告加载失败';
@@ -119,7 +125,7 @@ function buildMarkdownReport(): string {
       ? [
           `- 综合选址分：${r.commercial.overallScore}/100（${(r.commercial as { opportunityGrade?: string }).opportunityGrade || '良好'}）`,
           `- 盲区机会分：${r.radar.blindSpotScore}/100（首选蓝海：${r.radar.topOpportunityDomain}）`,
-          `- 交通可达性：${r.commercial.transitScore}/100`,
+          `- 客群活力与可达：${r.commercial.transitScore}/100（含公交地铁点 ${r.commercial.transitCount} 处）`,
           `- 竞争饱和度：${r.commercial.competitionIndex}%（同类竞品 ${r.commercial.competitorCount} 家）`,
           `- 商圈生态：办公 ${r.commercial.officeCount} / 住宅 ${r.commercial.residentialCount} / 交通 ${r.commercial.transitCount} / 竞品 ${r.commercial.competitorCount}`,
           `- 天气适配：${r.weather.text} ${r.weather.temperature}°（${r.weather.outdoorSuitability}）`,
@@ -254,7 +260,7 @@ watch(
         <div class="glass-grid-4">
           <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">综合选址分</span><strong style="display:block;font-size:24px;color:#2563eb">{{ report.commercial.overallScore }}</strong><span class="cm-note-meta">{{ report.commercial.summary }}</span></div>
           <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">盲区机会分</span><strong style="display:block;font-size:24px;color:#ec4899">{{ report.radar.blindSpotScore }}</strong><span class="cm-note-meta">蓝海：{{ report.radar.topOpportunityDomain }}</span></div>
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">交通可达性</span><strong style="display:block;font-size:24px;color:#059669">{{ report.commercial.transitScore }}</strong><span class="cm-note-meta">公交地铁点 {{ report.commercial.transitCount }} 处</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">客群活力与可达</span><strong style="display:block;font-size:24px;color:#059669">{{ report.commercial.transitScore }}</strong><span class="cm-note-meta">公交地铁点 {{ report.commercial.transitCount }} 处</span></div>
           <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">竞争饱和度</span><strong style="display:block;font-size:24px;color:#d97706">{{ report.commercial.competitionIndex }}%</strong><span class="cm-note-meta">同类竞品 {{ report.commercial.competitorCount }} 家</span></div>
         </div>
 
