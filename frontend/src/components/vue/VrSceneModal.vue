@@ -530,7 +530,7 @@ onUnmounted(() => {
           <div style="display: flex; justify-content: space-between; align-items: center">
             <strong style="font-size: 13px">从你出发要花多久</strong>
             <span class="glass-tag" :class="etaSource === 'amap' ? 'green' : 'amber'">
-              {{ etaSource === 'amap' ? '高德实时测算' : '距离路网估算' }}
+              {{ etaSource === 'amap' ? '实时路况测算' : '距离路网估算' }}
             </span>
           </div>
           <div v-if="etaModes.length" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">

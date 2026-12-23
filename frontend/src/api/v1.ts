@@ -555,12 +555,25 @@ export const v1Api = {
       body: JSON.stringify(payload),
     }),
 
-  // DeepSeek Reasoning & Visual Exploration Engine
+  // 灵枢推理与实时元搜索
   getReasoningStatus: () =>
-    v1Fetch<{ enabled: boolean; provider: string; model: string; deepModel: string; contextWindow: string }>(
-      '/api/v1/reasoning/status'
-    ),
-  runReasoningExplore: (payload: { query: string; city: string; radius?: number; mode?: 'flash' | 'deep' }) =>
+    v1Fetch<{
+      enabled: boolean;
+      engineLabel: string;
+      flashLabel: string;
+      deepLabel: string;
+      contextWindow: string;
+      liveSearchCount: number;
+      totalSearchCount: number;
+    }>('/api/v1/reasoning/status'),
+  listSearchSources: () =>
+    v1Fetch<{ sources: WebSearchSourceMeta[] }>('/api/v1/search/sources'),
+  runWebSearch: (payload: { query: string; city?: string; sources?: string[]; limit?: number; bypassCache?: boolean }) =>
+    v1Fetch<{ search: MetaSearchResponse }>('/api/v1/search/web', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  runReasoningExplore: (payload: { query: string; city: string; radius?: number; mode?: 'flash' | 'deep'; searchSources?: string[] }) =>
     v1Fetch<{ result: ReasoningExploreResult }>('/api/v1/reasoning/explore', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -573,10 +586,79 @@ export const v1Api = {
     v1Fetch<{ deleted: boolean }>(`/api/v1/reasoning/history/${id}`, { method: 'DELETE' }),
 };
 
+export type WebSourceCategory =
+  | 'news'
+  | 'encyclopedia'
+  | 'opensource'
+  | 'community'
+  | 'academic'
+  | 'web'
+  | 'local_index';
+
+export interface WebSearchSourceMeta {
+  id: string;
+  label: string;
+  category: WebSourceCategory;
+  live: boolean;
+  requiresKey: boolean;
+  configured: boolean;
+  description: string;
+}
+
+export interface WebSearchResultItem {
+  id: string;
+  title: string;
+  url: string;
+  snippet: string;
+  sourceId: string;
+  sourceLabel: string;
+  category: WebSourceCategory;
+  publishedAt?: string;
+  freshnessDays?: number;
+  relevanceScore: number;
+  authorityScore: number;
+  domainHost: string;
+  isLive: boolean;
+  metrics?: string;
+}
+
+export interface EngineExecutionStat {
+  sourceId: string;
+  sourceLabel: string;
+  category: WebSourceCategory;
+  status: 'ok' | 'cached' | 'empty' | 'error' | 'skipped';
+  latencyMs: number;
+  rawCount: number;
+  keptCount: number;
+}
+
+export interface MetaSearchMetrics {
+  totalRaw: number;
+  totalUnique: number;
+  freshRatioPct: number;
+  diversityScore: number;
+  avgRelevance: number;
+  indexSize: number;
+  sourceMix: Array<{ sourceId: string; label: string; category: WebSourceCategory; count: number; pct: number }>;
+  freshnessBuckets: Array<{ bucket: string; count: number }>;
+}
+
+export interface MetaSearchResponse {
+  query: string;
+  expandedTerms: string[];
+  englishQuery: string;
+  latencyMs: number;
+  cacheHit: boolean;
+  engines: EngineExecutionStat[];
+  items: WebSearchResultItem[];
+  metrics: MetaSearchMetrics;
+  searchedAt: string;
+}
+
 export interface ReasoningNode {
   id: string;
   label: string;
-  type: 'query' | 'poi' | 'domain' | 'intel' | 'insight' | 'action';
+  type: 'query' | 'poi' | 'domain' | 'intel' | 'web' | 'insight' | 'action';
   weight: number;
   detail: string;
   lng?: number;
@@ -653,6 +735,21 @@ export interface ReasoningExploreResult {
       avgCost: number | null;
       recommendedPriceBand: string;
     };
+    analytics?: {
+      diversityIndex: number;
+      ratingStdDev: number;
+      highRatedSharePct: number;
+      informationGapIndex: number;
+      opportunityQuadrant: Array<{
+        label: string;
+        kind: 'domain' | 'poi';
+        saturationX: number;
+        vitalityY: number;
+        size: number;
+        quadrant: '蓝海优选' | '热门高潜' | '小众待育' | '红海预警';
+      }>;
+      webMetrics?: MetaSearchMetrics;
+    };
   };
   sources: {
     weather: { text: string; temperature: string; wind: string; outdoorTip: string };
@@ -678,6 +775,8 @@ export interface ReasoningExploreResult {
       highlight: string;
       url: string;
     }>;
+    webResults?: WebSearchResultItem[];
+    webEngines?: EngineExecutionStat[];
     activities: Array<{
       id: number;
       title: string;

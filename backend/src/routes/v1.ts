@@ -7,6 +7,7 @@ import {
   runReasoningExploration,
   type ReasoningMode,
 } from '../engines/reasoningEngine.js';
+import { listSearchSources, runMetaWebSearch } from '../engines/webSearchEngine.js';
 import { runCityMateAgent } from '../agent/orchestrator.js';
 import {
   addIntelItem,
@@ -1245,9 +1246,9 @@ export function createV1Router(): Router {
         { name: '商业选址与 ROI 分析报告', model: 'B 端轻量 SaaS', unit: '¥49 / 份 或 季度包', status: '已上线（含一键 Markdown / PDF 报告）' },
       ],
       capabilityHighlights: [
-        { dimension: '高德空间底座', scoreRef: '全能力接入', evidence: 'JS API 2.0、安全签名代理、POI 生态检索、四模式路线 ETA、MarkerCluster/HeatMap/步行圈、实况天气' },
+        { dimension: '实时空间引擎', scoreRef: '全能力接入', evidence: '矢量地图渲染、安全代理、实景 POI 检索、四模式出行 ETA、聚类热力与步行圈、实况天气' },
         { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比（办公/住宅/交通/竞品）、盲区雷达机会分、动态 ROI 盈亏平衡与回本周期测算' },
-        { dimension: '多元场景融合', scoreRef: '空间联动', evidence: '真实高德地图 × 3D VRM 栖伴动作语音 × 360° VR 双目云探 × 实时隐私雷达 × 破界情报收容箱' },
+        { dimension: '多元场景融合', scoreRef: '空间联动', evidence: '实景探索地图 × 3D VRM 栖伴动作语音 × 360° VR 双目云探 × 实时隐私雷达 × 破界情报收容箱' },
         { dimension: '商业价值闭环', scoreRef: '真实落库', evidence: 'B2C2B 完整链路：商家入驻→发券→首页/地图曝光→用户领券核销→ROI 与经营数据回收' },
         { dimension: '决策表达导出', scoreRef: '一键导出', evidence: '结构化商业分析报告一键导出 Markdown / 打印 PDF，全站琉璃视觉与六城实景无缝联动' },
       ],
@@ -1768,16 +1769,42 @@ export function createV1Router(): Router {
     });
   });
 
-  // ================== DeepSeek Reasoning & Exploration Engine ==================
+  // ================== 灵枢推理引擎与实时元搜索 ==================
   router.get('/reasoning/status', (_req, res) => {
     const cfg = getConfig();
+    const sources = listSearchSources();
     res.json({
       enabled: isDeepSeekEnabled() || cfg.llmApiKey.length > 0,
-      provider: isDeepSeekEnabled() ? 'DeepSeek' : cfg.llmApiKey ? 'OpenAI-Compatible' : 'Grounded-Local',
-      model: isDeepSeekEnabled() ? cfg.deepseekModel : cfg.llmModel,
-      deepModel: isDeepSeekEnabled() ? cfg.deepseekDeepModel : cfg.llmModel,
+      engineLabel: isDeepSeekEnabled() || cfg.llmApiKey.length > 0 ? '灵枢推理内核' : '本地空间聚合引擎',
+      flashLabel: '极速推演',
+      deepLabel: '深度思辨',
       contextWindow: isDeepSeekEnabled() ? '1M' : 'Standard',
+      liveSearchCount: sources.filter((s) => s.live && s.configured).length,
+      totalSearchCount: sources.length,
     });
+  });
+
+  router.get('/search/sources', (_req, res) => {
+    res.json({ sources: listSearchSources() });
+  });
+
+  router.post('/search/web', async (req, res) => {
+    const b = req.body || {};
+    const query = String(b.query || '').trim();
+    if (!query || query.length > 300) {
+      res.status(400).json({ error: '请输入 1 至 300 字的搜索关键词或问题' });
+      return;
+    }
+    const city = typeof b.city === 'string' && b.city.trim() ? b.city.trim() : undefined;
+    const sources = Array.isArray(b.sources) ? b.sources.map((x: unknown) => String(x)).filter(Boolean) : undefined;
+    const limit = Number(b.limit) || 18;
+    const bypassCache = Boolean(b.bypassCache);
+    try {
+      const search = await runMetaWebSearch({ query, city, sources, limit, bypassCache });
+      res.json({ search });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : '联网检索失败' });
+    }
   });
 
   router.post('/reasoning/explore', async (req, res) => {
@@ -1790,12 +1817,16 @@ export function createV1Router(): Router {
     const city = typeof b.city === 'string' && b.city.trim() ? b.city.trim() : '杭州';
     const radius = Number(b.radius) || 3000;
     const mode: ReasoningMode = b.mode === 'deep' ? 'deep' : 'flash';
+    const searchSources = Array.isArray(b.searchSources)
+      ? b.searchSources.map((x: unknown) => String(x)).filter(Boolean)
+      : undefined;
     try {
       const result = await runReasoningExploration({
         query,
         city,
         radius,
         mode,
+        searchSources,
         userId: req.user?.id,
       });
       res.json({ result });

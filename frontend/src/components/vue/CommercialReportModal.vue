@@ -112,7 +112,7 @@ function buildMarkdownReport(): string {
   const b = biz.value;
   const roi = roiResult.value;
   const lines = [
-    `# 栖境 · CityMate 商业与高德空间分析报告`,
+    `# 栖境 · CityMate 商业与空间分析报告`,
     ``,
     `- 生成时间：${new Date().toLocaleString('zh-CN')}`,
     `- 分析范围：${analysisCity.value} · 业态「${analysisKeyword.value}」· 半径 ${(radius.value / 1000).toFixed(1)} km`,
@@ -120,7 +120,7 @@ function buildMarkdownReport(): string {
     `## 一、核心结论`,
     r ? r.executiveConclusion : '暂未加载空间报告',
     ``,
-    `## 二、量化选址指标（基于高德开放平台能力）`,
+    `## 二、量化选址指标`,
     r
       ? [
           `- 综合选址分：${r.commercial.overallScore}/100（${(r.commercial as { opportunityGrade?: string }).opportunityGrade || '良好'}）`,
@@ -132,7 +132,7 @@ function buildMarkdownReport(): string {
         ].join('\n')
       : '- 无',
     ``,
-    `## 三、单店 ROI 经营测算（联动高德竞争系数 ${roi.competitionFactor}x）`,
+    `## 三、单店 ROI 经营测算（联动竞争系数 ${roi.competitionFactor}x）`,
     `- 修正后日均有效单量：${roi.effDailyOrders} 单（盈亏平衡线：${roi.breakEvenOrders} 单/日）`,
     `- 预估月营收：¥${roi.monthlyRevenue.toLocaleString()}`,
     `- 预估月毛利：¥${roi.grossProfit.toLocaleString()}`,
@@ -179,7 +179,7 @@ function printReport() {
 }
 
 const CAPABILITY_ROUTES: Record<string, CityMateRoute> = {
-  高德空间底座: 'explore',
+  实时空间引擎: 'explore',
   量化分析深度: 'explore',
   多元场景融合: 'partners',
   商业价值闭环: 'merchant',
@@ -204,7 +204,7 @@ watch(
       class="glass-panel-strong"
       role="dialog"
       aria-modal="true"
-      aria-label="高德空间商业洞察与决策报告"
+      aria-label="空间商业洞察与决策报告"
       style="width: min(1060px, 96vw); max-height: 92vh; overflow-y: auto; border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 14px"
       @click.stop
     >
@@ -213,13 +213,13 @@ watch(
         <div>
           <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px">
             <span class="glass-tag blue">实时空间数据引擎</span>
-            <span class="glass-tag green">高德空间商业决策工作台</span>
+            <span class="glass-tag green">商业决策分析工作台</span>
           </div>
           <h3 style="margin: 0; font-size: 21px; font-weight: 800">
             {{ analysisCity }}「{{ analysisKeyword }}」商业洞察与价值报告
           </h3>
           <p style="margin: 4px 0 0; font-size: 12.5px; color: var(--ink-muted)">
-            融合高德实时空间数据、商圈生态结构、单店 ROI 测算与本地商业变现闭环
+            融合实时空间数据、商圈生态结构、单店 ROI 测算与本地商业变现闭环
           </p>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
@@ -270,7 +270,7 @@ watch(
 
         <div class="glass-grid-2">
           <div class="glass-panel" style="padding: 16px; display: flex; flex-direction: column; gap: 8px">
-            <strong style="font-size: 14px">商圈生态结构配比（高德 POI 聚合）</strong>
+            <strong style="font-size: 14px">商圈生态结构配比（实时聚合）</strong>
             <div v-for="item in ecosystemItems" :key="item.label" style="display: flex; flex-direction: column; gap: 3px">
               <div style="display: flex; justify-content: space-between; font-size: 12.5px">
                 <span>{{ item.label }}</span>
@@ -325,13 +325,13 @@ watch(
               <div style="padding: 10px; border-radius: 12px; background: rgba(255,255,255,0.68)"><div class="cm-note-meta">预估月净利润</div><strong :style="{ color: roiResult.netProfit > 0 ? '#059669' : '#be123c' }" style="font-size: 18px">¥{{ roiResult.netProfit.toLocaleString() }}</strong></div>
             </div>
             <div style="padding: 10px 12px; border-radius: 12px; background: rgba(239,246,255,0.75); font-size: 12.5px; line-height: 1.6">
-              预计回本周期：<strong>{{ roiResult.paybackMonths }}{{ roiResult.netProfit > 0 ? ' 个月' : '' }}</strong>（修正系数 {{ roiResult.competitionFactor }}×，基于高德实时竞品饱和度动态调整）。
+              预计回本周期：<strong>{{ roiResult.paybackMonths }}{{ roiResult.netProfit > 0 ? ' 个月' : '' }}</strong>（修正系数 {{ roiResult.competitionFactor }}×，基于周边实时竞品饱和度动态调整）。
             </div>
           </div>
         </div>
       </template>
 
-      <!-- Tab 3: Business Closed-Loop & Amap Inventory -->
+      <!-- Tab 3: Business Closed-Loop & Capability Inventory -->
       <template v-else-if="activeTab === 'business' && biz">
         <div class="glass-grid-4">
           <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">预估月度曝光</span><strong style="display:block;font-size:22px;color:#2563eb">{{ biz.metrics.estimatedExposure.toLocaleString() }}</strong><span class="cm-note-meta">活动/笔记/优惠券累计</span></div>
@@ -353,7 +353,7 @@ watch(
         </div>
 
         <div v-if="report?.amapCapabilities?.length" class="glass-panel" style="padding: 16px">
-          <strong style="font-size: 14px; display: block; margin-bottom: 8px">高德开放平台全能力调用清单</strong>
+          <strong style="font-size: 14px; display: block; margin-bottom: 8px">空间引擎核心能力矩阵</strong>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px">
             <div v-for="cap in report.amapCapabilities" :key="cap" style="font-size: 12.5px; padding: 6px 10px; border-radius: 8px; background: rgba(236,253,245,0.72); color: #065f46">
               {{ cap }}

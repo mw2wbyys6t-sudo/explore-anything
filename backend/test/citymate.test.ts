@@ -269,7 +269,7 @@ test('商业闭环快照与优惠券领券核销码接口正常运作', async ()
   }
 });
 
-test('灵枢 DeepSeek 推理引擎状态、参数校验与历史鉴权正常运作', async () => {
+test('灵枢推理引擎状态脱敏、联网元搜索信源与参数鉴权正常运作', async () => {
   initDatabase();
   const server = createApp().listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -278,9 +278,25 @@ test('灵枢 DeepSeek 推理引擎状态、参数校验与历史鉴权正常运�
   try {
     const statusRes = await fetch(`${baseUrl}/api/v1/reasoning/status`);
     assert.equal(statusRes.status, 200);
-    const status = (await statusRes.json()) as { enabled: boolean; provider: string; model: string };
+    const status = (await statusRes.json()) as Record<string, unknown>;
     assert.equal(typeof status.enabled, 'boolean');
-    assert.ok(status.model.length > 0);
+    assert.ok(String(status.engineLabel || '').length > 0);
+    assert.equal(status.provider, undefined);
+    assert.equal(status.model, undefined);
+    assert.ok(!JSON.stringify(status).includes('sk-'));
+
+    const srcRes = await fetch(`${baseUrl}/api/v1/search/sources`);
+    assert.equal(srcRes.status, 200);
+    const srcJson = (await srcRes.json()) as { sources: Array<{ id: string; configured: boolean }> };
+    assert.ok(srcJson.sources.length >= 8);
+    assert.ok(srcJson.sources.some((s) => s.id === 'qijing_index' && s.configured));
+
+    const badSearch = await fetch(`${baseUrl}/api/v1/search/web`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: '' }),
+    });
+    assert.equal(badSearch.status, 400);
 
     const badRes = await fetch(`${baseUrl}/api/v1/reasoning/explore`, {
       method: 'POST',

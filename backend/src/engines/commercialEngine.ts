@@ -302,7 +302,7 @@ export async function runCommercialAnalysis(options: {
   const monetizationChannels = [
     {
       title: 'B2B 空间选址与商圈洞察报告（SaaS/按次）',
-      model: '面向连锁品牌拓店团队、独立主理人输出高德多维 POI + 竞品空白测算简报',
+      model: '面向连锁品牌拓店团队、独立主理人输出多维空间生态 + 竞品空白测算简报',
       valueProp: '将传统数万元线下市调浓缩为分钟级实时空间决策依据',
     },
     {

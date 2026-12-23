@@ -83,12 +83,12 @@ async function handleDemo(role: 'explorer' | 'commercial') {
         </div>
 
         <div class="glass-panel-strong cm-login-hero-card">
-          <span class="glass-tag blue">高德实时空间 × 3D 潮玩 IP × AI 旅行助手</span>
+          <span class="glass-tag blue">实时空间感知 × 3D 潮玩 IP × 智能旅行助手</span>
           <h2 style="font-size: 25px; line-height: 1.35; margin: 12px 0 10px; font-weight: 800; color: #0f172a">
             以地图为诗笺，在陌生的街角遇见同频的灵魂
           </h2>
           <p style="font-size: 13.5px; color: #475569; line-height: 1.65; margin: 0 0 14px">
-            融合空间等高线美学与琉璃玻璃质感：实时高德 POI 洞察、3D 立体数字形象、同频搭子与破界全行业情报。
+            融合空间等高线美学与琉璃玻璃质感：实时城市点位洞察、3D 立体数字形象、同频搭子与破界全行业情报。
           </p>
           <div style="display: flex; gap: 8px; flex-wrap: wrap">
             <span class="glass-tag">3D 潮玩形象</span>

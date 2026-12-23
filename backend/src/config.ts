@@ -19,6 +19,9 @@ export interface RuntimeConfig {
   deepseekBaseUrl: string;
   deepseekModel: string;
   deepseekDeepModel: string;
+  tavilyApiKey: string;
+  serperApiKey: string;
+  bochaApiKey: string;
 }
 
 const state: RuntimeConfig = {
@@ -33,6 +36,9 @@ const state: RuntimeConfig = {
   deepseekBaseUrl: (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim(),
   deepseekModel: (process.env.DEEPSEEK_MODEL || 'deepseek-flash').trim(),
   deepseekDeepModel: (process.env.DEEPSEEK_DEEP_MODEL || 'deepseek-v4-pro').trim(),
+  tavilyApiKey: (process.env.TAVILY_API_KEY || '').trim(),
+  serperApiKey: (process.env.SERPER_API_KEY || '').trim(),
+  bochaApiKey: (process.env.BOCHA_API_KEY || '').trim(),
 };
 
 export function getConfig(): RuntimeConfig {
@@ -60,6 +66,9 @@ export function updateRuntimeConfig(partial: Partial<Omit<RuntimeConfig, 'port'>
   if (typeof partial.deepseekDeepModel === 'string' && partial.deepseekDeepModel.trim()) {
     state.deepseekDeepModel = partial.deepseekDeepModel.trim();
   }
+  if (typeof partial.tavilyApiKey === 'string') state.tavilyApiKey = partial.tavilyApiKey.trim();
+  if (typeof partial.serperApiKey === 'string') state.serperApiKey = partial.serperApiKey.trim();
+  if (typeof partial.bochaApiKey === 'string') state.bochaApiKey = partial.bochaApiKey.trim();
   return getConfig();
 }
 

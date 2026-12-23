@@ -160,7 +160,7 @@ watch(
           城市很大，<br />总有几条路，适合和对的人慢慢走。
         </h1>
         <p style="font-size: 14px; color: var(--ink-secondary); line-height: 1.75; margin-bottom: 18px">
-          {{ hello }} 告诉我你想怎么过这几天，我照着高德上真实存在的店和路帮你排一排，顺便看看有没有人跟你想去同一个地方。
+          {{ hello }} 告诉我你想怎么过这几天，我照着城里真实存在的店和路线帮你排一排，顺便看看有没有人跟你想去同一个地方。
         </p>
 
         <form

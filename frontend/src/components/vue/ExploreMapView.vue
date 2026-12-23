@@ -947,7 +947,7 @@ onUnmounted(() => {
       </svg>
 
       <div class="glass-panel" style="position: absolute; top: 84px; right: 16px; z-index: 26; padding: 5px 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-secondary)">
-        <span>高德实景瓦片</span>
+        <span>实景街道底图</span>
         <button type="button" class="glass-btn-secondary" style="padding: 2px 8px; font-size: 13px; font-weight: 700" @click="zoomTiles(1)">+</button>
         <button type="button" class="glass-btn-secondary" style="padding: 2px 8px; font-size: 13px; font-weight: 700" @click="zoomTiles(-1)">-</button>
         <button type="button" class="glass-btn-secondary" style="padding: 2px 9px; font-size: 11.5px" @click="retryMap">切换 JS 底图</button>
@@ -1117,7 +1117,7 @@ onUnmounted(() => {
         这附近暂时没找到。试试点上面的“公园”或“小吃”？
       </div>
       <div v-else style="display: flex; flex-direction: column; gap: 8px">
-        <div class="cm-note-meta">{{ pois.length }} 个结果 · 数据来自高德地图</div>
+        <div class="cm-note-meta">{{ pois.length }} 个结果 · 实时城市空间数据</div>
         <div
           v-for="p in pois"
           :key="p.id"
@@ -1178,7 +1178,7 @@ onUnmounted(() => {
           {{ deepLoading ? '分析中…' : '刷新分析' }}
         </button>
       </div>
-      <div class="cm-note-meta">整合高德空间密度、商业选址、盲区雷达、实况天气、社区热力与破界情报</div>
+      <div class="cm-note-meta">整合空间密度、商业选址、盲区雷达、实况天气、社区热力与破界情报</div>
 
       <template v-if="deepReport">
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px">
@@ -1228,7 +1228,7 @@ onUnmounted(() => {
         </button>
 
         <div style="display: flex; flex-direction: column; gap: 5px">
-          <strong style="font-size: 12.5px">高德领域盲区雷达（越长机会越大）</strong>
+          <strong style="font-size: 12.5px">领域盲区雷达（越长机会越大）</strong>
           <div v-for="dom in deepReport.radar.domains.slice(0, 4)" :key="dom.domain" style="display: flex; flex-direction: column; gap: 2px">
             <div style="display: flex; justify-content: space-between; font-size: 11.5px">
               <span>{{ dom.label }}</span>

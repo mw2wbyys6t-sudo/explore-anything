@@ -367,7 +367,7 @@ async function markNotificationsRead() {
         <div v-if="activityEta.length" style="padding: 10px; border-radius: 12px; background: rgba(239,246,255,0.75); margin-bottom: 12px">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px">
             <strong>预计到达耗时（从{{ activity.city }}中心出发）</strong>
-            <span class="glass-tag" :class="activityEtaLive ? 'green' : 'amber'">{{ activityEtaLive ? '高德实时测算' : '路网估算' }}</span>
+            <span class="glass-tag" :class="activityEtaLive ? 'green' : 'amber'">{{ activityEtaLive ? '实时路况测算' : '路网估算' }}</span>
           </div>
           <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; font-size: 11.5px; text-align: center">
             <div v-for="m in activityEta" :key="m.mode" style="padding: 5px; border-radius: 8px; background: rgba(255,255,255,0.8)">

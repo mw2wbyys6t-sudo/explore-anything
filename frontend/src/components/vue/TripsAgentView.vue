@@ -216,7 +216,7 @@ watch(
       <div>
         <h2 style="margin: 0; font-size: 22px; font-weight: 800">循迹 · 知识库记忆智能体</h2>
         <p style="margin: 4px 0 0; font-size: 13px; color: var(--ink-muted)">
-          内置高德空间库、社区笔记、破界情报与长上下文记忆 · 自动记住你的喜好，回答任何探索与行程问题
+          融合实时城市空间、社区笔记、破界情报与长上下文记忆 · 自动记住你的喜好，回答任何探索与行程问题
         </p>
       </div>
       <button v-if="chatHistory.length" type="button" class="glass-btn-secondary" style="font-size: 12px" :disabled="clearingMemory || loading" @click="clearHistory">

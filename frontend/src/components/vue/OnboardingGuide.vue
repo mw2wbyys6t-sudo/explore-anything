@@ -43,7 +43,7 @@ const IDENTITIES: Array<{ id: UserIntentProfile['identity']; title: string; desc
 ];
 
 const GOALS: Array<{ id: UserIntentProfile['goal']; title: string; desc: string; route: CityMateRoute }> = [
-  { id: 'places', title: '发现身边好去处', desc: '用高德地图找周边 15 分钟能走到的好店', route: 'explore' },
+  { id: 'places', title: '发现身边好去处', desc: '在探索地图找周边 15 分钟能走到的好店', route: 'explore' },
   { id: 'partners', title: '找同频搭子组局', desc: '认识一起吃饭、拍照、看展或聊项目的同行人', route: 'partners' },
   { id: 'trips', title: '规划省心路线', desc: '按预算和节奏自动排出不绕路的一日/两日行程', route: 'trips' },
   { id: 'intel', title: '打破信息差', desc: '每日自动追踪 AI 赛事、免费 API 与各行业商机', route: 'intel' },
@@ -149,7 +149,7 @@ function finishAndApply(shouldNavigate: boolean) {
 
       <template v-else>
         <h3>现在在哪个城市，或最想去哪逛？</h3>
-        <p style="margin-bottom: 12px">选好后高德地图、天气实况与附近搭子会立刻切过去。</p>
+        <p style="margin-bottom: 12px">选好后探索地图、天气实况与附近搭子会立刻切过去。</p>
         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px">
           <button
             v-for="c in CITIES"
