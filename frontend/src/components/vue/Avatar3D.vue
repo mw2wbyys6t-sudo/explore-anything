@@ -42,9 +42,11 @@ let scene: THREE.Scene | null = null;
 let camera: THREE.PerspectiveCamera | null = null;
 let controls: OrbitControls | null = null;
 let currentVrm: VRM | null = null;
+let vrmBaseYaw = Math.PI;
 let keyLight: THREE.DirectionalLight | null = null;
 let rimLight: THREE.DirectionalLight | null = null;
 let hemiLight: THREE.HemisphereLight | null = null;
+let contourRingGroup: THREE.Group | null = null;
 let rafId = 0;
 let disposed = false;
 let loadSeq = 0;
@@ -57,36 +59,36 @@ const LIGHTING_THEMES = {
     hemiSky: '#FFFFFF',
     hemiGround: '#CBD5E1',
     keyColor: '#FFFDF7',
-    keyIntensity: 1.45,
-    rimColor: '#93C5FD',
-    rimIntensity: 0.85,
+    keyIntensity: 1.55,
+    rimColor: '#60A5FA',
+    rimIntensity: 1.15,
     bgCss: 'radial-gradient(circle at 32% 24%, #ffffff 0%, #e0f2fe 58%, #cbd5e1 100%)',
   },
   sakura: {
     hemiSky: '#FFF1F2',
     hemiGround: '#FBCFE8',
     keyColor: '#FFF5F7',
-    keyIntensity: 1.4,
+    keyIntensity: 1.5,
     rimColor: '#F472B6',
-    rimIntensity: 0.9,
+    rimIntensity: 1.15,
     bgCss: 'radial-gradient(circle at 35% 25%, #ffffff 0%, #fce7f3 58%, #fbcfe8 100%)',
   },
   sunset: {
     hemiSky: '#FEF3C7',
     hemiGround: '#FDBA74',
     keyColor: '#FFE4B5',
-    keyIntensity: 1.55,
+    keyIntensity: 1.65,
     rimColor: '#FB923C',
-    rimIntensity: 0.95,
+    rimIntensity: 1.2,
     bgCss: 'radial-gradient(circle at 35% 25%, #fffbeb 0%, #fef3c7 55%, #fed7aa 100%)',
   },
   cyber: {
     hemiSky: '#E0E7FF',
     hemiGround: '#1E1B4B',
     keyColor: '#E0F2FE',
-    keyIntensity: 1.35,
+    keyIntensity: 1.45,
     rimColor: '#38BDF8',
-    rimIntensity: 1.25,
+    rimIntensity: 1.45,
     bgCss: 'radial-gradient(circle at 35% 25%, #1e293b 0%, #0f172a 65%, #1e1b4b 100%)',
   },
 } as const;
@@ -118,11 +120,12 @@ function applyLightingTheme() {
 function updateCameraFraming() {
   if (!camera || !controls) return;
   if (effectiveView.value === 'full') {
-    camera.position.set(0, 0.88, 3.85);
-    controls.target.set(0, 0.74, 0);
+    // Full-body golden-ratio framing centered on character height
+    camera.position.set(0.28, 1.05, 2.75);
+    controls.target.set(0, 0.88, 0);
   } else {
     // Portrait / bust framing — crisp face & shoulders
-    camera.position.set(0, 1.39, 1.18);
+    camera.position.set(0.16, 1.38, 1.08);
     controls.target.set(0, 1.32, 0);
   }
   controls.update();
@@ -159,11 +162,13 @@ async function loadVrmModel() {
     if (disposed || seq !== loadSeq) return;
 
     const vrm = gltf.userData.vrm as VRM | undefined;
-    if (!vrm) throw new Error('无效的 VRM 3D 模型文件');
+    if (!vrm) throw new Error('无效的 3D 角色模型文件');
 
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
     VRMUtils.combineSkeletons(gltf.scene);
     VRMUtils.rotateVRM0(vrm);
+    // Preserve front-facing base yaw so applyNaturalPose never flips VRM0 models backwards
+    vrmBaseYaw = vrm.scene.rotation.y;
 
     vrm.scene.traverse((obj) => {
       obj.frustumCulled = false;
@@ -221,9 +226,9 @@ function applyNaturalPose(vrm: VRM, t: number) {
   const breathe = Math.sin(t * 1.8);
   const act = props.action || 'idle';
 
-  // Smoothly face direction
-  const targetYaw = props.facing === 'right' ? 0.52 : props.facing === 'left' ? -0.52 : 0;
-  vrm.scene.rotation.y = lerpVal(vrm.scene.rotation.y, targetYaw, 0.14);
+  // Smoothly face direction relative to model's calibrated front-facing yaw
+  const yawOffset = props.facing === 'right' ? 0.52 : props.facing === 'left' ? -0.52 : 0;
+  vrm.scene.rotation.y = lerpVal(vrm.scene.rotation.y, vrmBaseYaw + yawOffset, 0.14);
 
   if (act === 'walk') {
     const stride = Math.sin(t * 6.4);
@@ -388,20 +393,62 @@ function initScene() {
 
   applyLightingTheme();
 
-  // Frosted Glass Pedestal (hidden in transparent map-overlay mode)
+  // Frosted Glass Pedestal + Cartographic Contour Rings + Soft Contact Shadow
   if (!props.transparent) {
     const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.48, 0.05, 40),
+      new THREE.CylinderGeometry(0.44, 0.52, 0.045, 48),
       new THREE.MeshStandardMaterial({
         color: '#FFFFFF',
-        roughness: 0.25,
-        metalness: 0.08,
+        roughness: 0.22,
+        metalness: 0.06,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.78,
       })
     );
-    pedestal.position.set(0, -0.025, 0);
+    pedestal.position.set(0, -0.022, 0);
     scene.add(pedestal);
+
+    // Soft radial contact shadow under feet so the character feels grounded
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = 128;
+    shadowCanvas.height = 128;
+    const sCtx = shadowCanvas.getContext('2d');
+    if (sCtx) {
+      const grad = sCtx.createRadialGradient(64, 64, 4, 64, 64, 60);
+      grad.addColorStop(0, 'rgba(15, 23, 42, 0.28)');
+      grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.08)');
+      grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      sCtx.fillStyle = grad;
+      sCtx.fillRect(0, 0, 128, 128);
+    }
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.72, 0.72),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.003;
+    scene.add(contactShadow);
+
+    // Gently rotating concentric contour / orbit rings
+    contourRingGroup = new THREE.Group();
+    const innerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.49, 0.51, 64),
+      new THREE.MeshBasicMaterial({ color: '#3b82f6', side: THREE.DoubleSide, transparent: true, opacity: 0.34 })
+    );
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.004;
+    contourRingGroup.add(innerRing);
+
+    const outerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.6, 0.614, 72),
+      new THREE.MeshBasicMaterial({ color: '#64748b', side: THREE.DoubleSide, transparent: true, opacity: 0.22 })
+    );
+    outerRing.rotation.x = -Math.PI / 2;
+    outerRing.position.y = 0.002;
+    contourRingGroup.add(outerRing);
+
+    scene.add(contourRingGroup);
   }
 
   controls = new OrbitControls(camera, renderer.domElement);
@@ -432,6 +479,10 @@ function initScene() {
       applyNaturalPose(currentVrm, elapsed);
       updateExpressions(currentVrm, elapsed);
       currentVrm.update(delta);
+    }
+
+    if (contourRingGroup) {
+      contourRingGroup.rotation.y = elapsed * 0.22;
     }
 
     if (controls) {
@@ -532,7 +583,7 @@ defineExpose({
         color: #1e293b;
       "
     >
-      <span>正在加载高精度 VRM 3D 角色...</span>
+      <span>正在唤醒你的 3D 探索分身...</span>
     </div>
 
     <div

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { AvatarConfig } from '../../types';
 import {
@@ -24,7 +24,10 @@ import {
 import AnimeAvatar from './AnimeAvatar.vue';
 import Avatar3D from './Avatar3D.vue';
 
-const props = defineProps<{ initialConfig: AvatarConfig }>();
+const props = withDefaults(
+  defineProps<{ initialConfig: AvatarConfig; city?: string }>(),
+  { city: '杭州' }
+);
 const emit = defineEmits<{ (e: 'saved', cfg: AvatarConfig): void }>();
 
 const config = ref<AvatarConfig>({
@@ -44,6 +47,38 @@ const customAudioName = ref(getCustomTimbreAudio(selectedTimbre.value)?.name || 
 const customTestText = ref('');
 const customVersion = ref(0);
 const customFileName = ref(getCustomVrmFile()?.name || '');
+const exploreStats = ref({ trips: 0, vault: 0, history: 0, weather: '晴朗', temp: '--' });
+
+async function loadExplorationStats() {
+  try {
+    const [tripsRes, vaultRes, histRes, compRes] = await Promise.all([
+      v1Api.listTrips().catch(() => ({ trips: [] })),
+      v1Api.listVault().catch(() => ({ items: [] })),
+      v1Api.listReasoningHistory(50).catch(() => ({ history: [] })),
+      v1Api.comprehensiveAnalysis({ city: props.city, keyword: '咖啡', radius: 3000 }).catch(() => null),
+    ]);
+    exploreStats.value = {
+      trips: tripsRes.trips.length,
+      vault: vaultRes.items.length,
+      history: histRes.history.length,
+      weather: compRes?.report?.weather?.text || '晴朗',
+      temp: compRes?.report?.weather?.temperature ? String(compRes.report.weather.temperature) : '18',
+    };
+  } catch {
+    // non-fatal
+  }
+}
+
+onMounted(() => {
+  void loadExplorationStats();
+});
+
+watch(
+  () => props.city,
+  () => {
+    void loadExplorationStats();
+  }
+);
 
 watch(
   () => props.initialConfig,
@@ -66,10 +101,10 @@ const EXPRESSIONS = [
 ] as const;
 
 const LIGHTINGS = [
-  { id: 'studio', label: '琉璃日光' },
-  { id: 'sakura', label: '樱粉柔光' },
-  { id: 'sunset', label: '暖阳黄昏' },
-  { id: 'cyber', label: '赛博霓虹' },
+  { id: 'studio', label: '晴空琉璃' },
+  { id: 'sakura', label: '樱粉晨雾' },
+  { id: 'sunset', label: '傍晚斜阳' },
+  { id: 'cyber', label: '雨夜霓虹' },
 ] as const;
 
 const BG_COLORS = ['#DBEAFE', '#FCE7F3', '#CCFBF1', '#FEF3C7', '#E0E7FF', '#F1F5F9'];
@@ -169,17 +204,17 @@ async function handleSave() {
   <div class="glass-container">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 12px">
       <div>
-        <h2 style="margin: 0; font-size: 22px; font-weight: 800">高精 VRM 3D 形象工作室</h2>
+        <h2 style="margin: 0; font-size: 22px; font-weight: 800">城市探索分身工作室</h2>
         <p style="margin: 4px 0 0; font-size: 13px; color: var(--ink-muted)">
-          由 Three.js + @pixiv/three-vrm 驱动的真实日系二次元 3D 建模 · 支持头发物理飘动、真实眨眼与语音口型同步
+          定制你的 3D 随行伴游形象 · 实时联动「{{ city }}」天气氛围与个人探索档案，支持表情与口型同步
         </p>
       </div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap">
         <label class="glass-btn-secondary" style="cursor: pointer">
-          导入 Blender / VRoid (.vrm)
+          导入自定义角色 (.vrm)
           <input type="file" accept=".vrm" style="display: none" @change="handleVrmUpload" />
         </label>
-        <button type="button" class="glass-btn-secondary" @click="avatar3dRef?.exportPng()">导出 3D PNG</button>
+        <button type="button" class="glass-btn-secondary" @click="avatar3dRef?.exportPng()">导出形象海报</button>
         <button type="button" class="glass-btn-primary" :disabled="saving" @click="handleSave">
           {{ saving ? '保存中...' : '保存并同步全站' }}
         </button>
@@ -191,7 +226,7 @@ async function handleSave() {
     </div>
 
     <div class="cm-avatar-studio-grid">
-      <!-- Left: Real 3D VRM Showcase Stage -->
+      <!-- Left: Real 3D Showcase Stage + Live Exploration Data Card -->
       <div class="glass-panel" style="padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px">
         <Avatar3D
           v-if="viewMode === '3d'"
@@ -232,8 +267,30 @@ async function handleSave() {
           </button>
         </div>
 
+        <!-- Live Exploration Data Ring Summary -->
+        <div style="width: 100%; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,0.68); border: 1px solid rgba(148,163,184,0.22); display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px">
+            <strong style="color: var(--ink-primary)">{{ city }} · 分身探索档案</strong>
+            <span class="glass-tag blue" style="font-size: 11px">{{ exploreStats.weather }} {{ exploreStats.temp }}°</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center">
+            <div style="padding: 6px 4px; border-radius: 10px; background: rgba(239,246,255,0.8)">
+              <strong style="display: block; font-size: 16px; color: #2563eb">{{ exploreStats.trips }}</strong>
+              <span class="cm-note-meta" style="font-size: 10.5px">行程计划</span>
+            </div>
+            <div style="padding: 6px 4px; border-radius: 10px; background: rgba(236,253,245,0.85)">
+              <strong style="display: block; font-size: 16px; color: #059669">{{ exploreStats.vault }}</strong>
+              <span class="cm-note-meta" style="font-size: 10.5px">收容情报</span>
+            </div>
+            <div style="padding: 6px 4px; border-radius: 10px; background: rgba(253,242,248,0.85)">
+              <strong style="display: block; font-size: 16px; color: #db2777">{{ exploreStats.history }}</strong>
+              <span class="cm-note-meta" style="font-size: 10.5px">推理足迹</span>
+            </div>
+          </div>
+        </div>
+
         <div v-if="customFileName" class="glass-tag green">
-          当前使用自定义模型：{{ customFileName }}
+          当前使用自定义角色：{{ customFileName }}
         </div>
       </div>
 
@@ -241,7 +298,7 @@ async function handleSave() {
       <div class="glass-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 18px">
         <div>
           <div style="font-size: 13px; font-weight: 700; margin-bottom: 10px">
-            精选高精 VRM 二次元角色（VRoid Studio 官方建模）
+            精选 3D 随行分身
           </div>
           <div class="glass-grid-3">
             <button
@@ -280,7 +337,7 @@ async function handleSave() {
         </div>
 
         <div>
-          <div style="font-size: 13px; font-weight: 700; margin-bottom: 8px">摄影棚 3D 光影氛围</div>
+          <div style="font-size: 13px; font-weight: 700; margin-bottom: 8px">城市光影与天气氛围</div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
             <button
               v-for="lt in LIGHTINGS"
@@ -317,7 +374,7 @@ async function handleSave() {
         <div style="border-top: 1px solid rgba(15, 23, 42, 0.08); padding-top: 14px; display: flex; flex-direction: column; gap: 10px">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
             <div style="font-size: 13px; font-weight: 700">
-              专属声线试听与替换（Neural 神经拟真语音 · 同步 3D 真实口型）
+              专属声线试听与替换（实时口型同步）
             </div>
             <div style="display: flex; gap: 6px; align-items: center">
               <label class="glass-btn-secondary" style="padding: 4px 10px; font-size: 12px; cursor: pointer">

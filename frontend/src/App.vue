@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { api, getStoredToken, setStoredToken } from './api/client';
 import { v1Api } from './api/v1';
+import AnimeAvatar from './components/vue/AnimeAvatar.vue';
 import AvatarStudioView from './components/vue/AvatarStudioView.vue';
 import CityMateHeader, { type CityMateRoute } from './components/vue/CityMateHeader.vue';
 import DiscoverHome from './components/vue/DiscoverHome.vue';
@@ -258,6 +259,7 @@ async function handleLogout() {
     <AvatarStudioView
       v-else-if="route === 'avatar' && fullUser"
       :initial-config="fullUser.avatarConfig"
+      :city="city"
       @saved="(cfg) => fullUser && (fullUser = { ...fullUser, avatarConfig: cfg })"
     />
 
@@ -335,16 +337,18 @@ async function handleLogout() {
 
     <button
       type="button"
-      class="glass-btn-primary cm-voice-fab"
-      style="display: inline-flex; align-items: center; gap: 7px"
+      class="cm-voice-fab"
+      :aria-label="`唤醒栖伴 · ${city}伴游`"
       @click="voiceOpen = true"
     >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" opacity="0.7" />
-        <path d="M12 7v2m0 6v2M7 12h2m6 0h2" />
-        <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
-      </svg>
-      <span>栖伴 · 伴游</span>
+      <span class="cm-fab-avatar">
+        <AnimeAvatar :config="fullUser?.avatarConfig" :size="32" />
+        <i class="cm-fab-dot" />
+      </span>
+      <span class="cm-fab-text">
+        <strong>栖伴</strong>
+        <small>{{ city }}伴游中</small>
+      </span>
     </button>
 
     <div
