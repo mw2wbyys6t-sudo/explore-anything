@@ -280,6 +280,8 @@ export const v1Api = {
         intelCount: number;
         vaultCount: number;
         chatCount: number;
+        reasoningCount?: number;
+        webIndexCount?: number;
         estimatedExposure: number;
         estimatedGmv: number;
         estimatedMonthlyRevenue: number;

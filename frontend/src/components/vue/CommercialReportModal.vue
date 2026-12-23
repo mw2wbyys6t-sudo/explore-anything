@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { v1Api } from '../../api/v1';
+import { v1Api, type WebSearchResultItem } from '../../api/v1';
 import type { CityMateRoute } from './CityMateHeader.vue';
 
 const props = defineProps<{
@@ -19,6 +19,7 @@ const analysisCity = ref(props.city);
 const analysisKeyword = ref(props.keyword || '咖啡');
 const radius = ref(3000);
 const loading = ref(false);
+const buzzLoading = ref(false);
 const statusMsg = ref('');
 
 type CompReport = Awaited<ReturnType<typeof v1Api.comprehensiveAnalysis>>['report'] & {
@@ -32,6 +33,7 @@ type BizSnapshot = Awaited<ReturnType<typeof v1Api.getBusinessSnapshot>>;
 
 const report = ref<CompReport | null>(null);
 const biz = ref<BizSnapshot | null>(null);
+const liveBuzz = ref<WebSearchResultItem[]>([]);
 
 // Interactive Single-Store ROI Simulator
 const roiInputs = ref({
@@ -58,36 +60,40 @@ const ecosystemItems = computed(() => {
   ];
 });
 
-const roiResult = computed(() => {
+function computeScenario(orderMultiplier: number, label: string) {
   const competition = report.value?.commercial.competitionIndex ?? 52;
-  // Adjust projected effective orders lightly by real Amap competition index
   const competitionFactor = Math.max(0.72, Math.min(1.18, 1.15 - competition / 220));
-  const effDailyOrders = Math.round(roiInputs.value.dailyOrders * competitionFactor);
+  const effDailyOrders = Math.round(roiInputs.value.dailyOrders * competitionFactor * orderMultiplier);
   const monthlyRevenue = effDailyOrders * roiInputs.value.avgTicket * 30;
   const grossProfit = Math.round(monthlyRevenue * (roiInputs.value.grossMarginPct / 100));
   const fixedCost = roiInputs.value.monthlyRent + roiInputs.value.monthlyStaff + roiInputs.value.promoSpend;
   const netProfit = grossProfit - fixedCost;
   const unitGross = Math.max(1, roiInputs.value.avgTicket * (roiInputs.value.grossMarginPct / 100));
   const breakEvenOrders = Math.ceil(fixedCost / 30 / unitGross);
-  const paybackMonths = netProfit > 0 ? (roiInputs.value.setupCost / netProfit).toFixed(1) : '需优化模型';
+  const paybackMonths = netProfit > 0 ? `${(roiInputs.value.setupCost / netProfit).toFixed(1)} 个月` : '暂未回本';
   const riskLevel =
-    netProfit <= 0 ? '高风险（低于盈亏线）' : competition > 72 ? '中高竞争（建议差异化定位）' : '稳健可行';
+    netProfit <= 0 ? '高风险' : competition > 72 ? '中高竞争' : '稳健可行';
+  return { label, competition, competitionFactor: Number(competitionFactor.toFixed(2)), effDailyOrders, monthlyRevenue, grossProfit, fixedCost, netProfit, breakEvenOrders, paybackMonths, riskLevel };
+}
+
+const roiResult = computed(() => {
+  const base = computeScenario(1, '基准情景');
   return {
-    competition,
-    competitionFactor: Number(competitionFactor.toFixed(2)),
-    effDailyOrders,
-    monthlyRevenue,
-    grossProfit,
-    fixedCost,
-    netProfit,
-    breakEvenOrders,
-    paybackMonths,
-    riskLevel,
+    ...base,
+    paybackMonths: base.netProfit > 0 ? (roiInputs.value.setupCost / base.netProfit).toFixed(1) : '需优化模型',
+    riskLevel: base.netProfit <= 0 ? '高风险（低于盈亏线）' : base.competition > 72 ? '中高竞争（建议差异化定位）' : '稳健可行',
   };
 });
 
+const roiScenarios = computed(() => [
+  computeScenario(0.75, '保守 (-25%)'),
+  computeScenario(1.0, '基准情景'),
+  computeScenario(1.25, '乐观 (+25%)'),
+]);
+
 async function loadAll() {
   loading.value = true;
+  buzzLoading.value = true;
   statusMsg.value = '';
   try {
     const [r, b] = await Promise.all([
@@ -105,6 +111,20 @@ async function loadAll() {
   } finally {
     loading.value = false;
   }
+  // Load live multi-platform buzz in parallel without blocking spatial metrics
+  try {
+    const buzz = await v1Api.runWebSearch({
+      query: `${analysisCity.value} ${analysisKeyword.value}`,
+      city: analysisCity.value,
+      sources: ['bilibili_video', 'wechat_articles', 'live_news'],
+      limit: 6,
+    });
+    liveBuzz.value = buzz.search.items;
+  } catch {
+    liveBuzz.value = [];
+  } finally {
+    buzzLoading.value = false;
+  }
 }
 
 function buildMarkdownReport(): string {
@@ -112,7 +132,7 @@ function buildMarkdownReport(): string {
   const b = biz.value;
   const roi = roiResult.value;
   const lines = [
-    `# 栖境 · CityMate 商业与空间分析报告`,
+    `# 栖境 · CityMate 商业选址与信息差交付报告`,
     ``,
     `- 生成时间：${new Date().toLocaleString('zh-CN')}`,
     `- 分析范围：${analysisCity.value} · 业态「${analysisKeyword.value}」· 半径 ${(radius.value / 1000).toFixed(1)} km`,
@@ -132,22 +152,25 @@ function buildMarkdownReport(): string {
         ].join('\n')
       : '- 无',
     ``,
-    `## 三、单店 ROI 经营测算（联动竞争系数 ${roi.competitionFactor}x）`,
-    `- 修正后日均有效单量：${roi.effDailyOrders} 单（盈亏平衡线：${roi.breakEvenOrders} 单/日）`,
-    `- 预估月营收：¥${roi.monthlyRevenue.toLocaleString()}`,
-    `- 预估月毛利：¥${roi.grossProfit.toLocaleString()}`,
-    `- 固定月成本：¥${roi.fixedCost.toLocaleString()}`,
-    `- 预估月净利润：¥${roi.netProfit.toLocaleString()}`,
-    `- 预计回本周期：${roi.paybackMonths}${roi.netProfit > 0 ? ' 个月' : ''}`,
-    `- 综合风险评级：${roi.riskLevel}`,
+    `## 三、单店 ROI 三档压力测试（联动竞争系数 ${roi.competitionFactor}x）`,
+    `| 情景 | 有效日单量 | 预估月营收 | 预估月净利润 | 预计回本 | 风险评级 |`,
+    `| --- | ---: | ---: | ---: | --- | --- |`,
+    ...roiScenarios.value.map(
+      (s) => `| ${s.label} | ${s.effDailyOrders} 单 | ¥${s.monthlyRevenue.toLocaleString()} | ¥${s.netProfit.toLocaleString()} | ${s.paybackMonths} | ${s.riskLevel} |`,
+    ),
+    `- 盈亏平衡线：${roi.breakEvenOrders} 单/日 · 固定月成本：¥${roi.fixedCost.toLocaleString()}`,
     ``,
-    `## 四、平台商业化闭环快照`,
+    `## 四、实时联网舆情证据（B站视频 / 公众号文章 / 资讯）`,
+    ...(liveBuzz.value.length
+      ? liveBuzz.value.map((w) => `- [${w.sourceLabel}] [${w.title}](${w.url})${w.metrics ? `（${w.metrics}）` : ''}`)
+      : ['- 暂无实时舆情数据']),
+    ``,
+    `## 五、平台真实运营记录（数据口径透明）`,
     b
       ? [
-          `- 注册用户：${b.metrics.userCount} · 活跃活动：${b.metrics.activityCount} · 活动报名：${b.metrics.signupCount}`,
-          `- 认证商家：${b.metrics.merchantCount} · 已领优惠券：${b.metrics.couponClaimed}/${b.metrics.couponTotal}`,
-          `- 社区笔记：${b.metrics.postCount} · 保存行程：${b.metrics.tripCount} · 实时聊天消息：${b.metrics.chatCount}`,
-          `- 预估月平台曝光：${b.metrics.estimatedExposure.toLocaleString()} 次 · 预估撬动 GMV：¥${b.metrics.estimatedGmv.toLocaleString()}`,
+          `- 真实落库数据：注册用户 ${b.metrics.userCount} · 活动 ${b.metrics.activityCount} · 商家 ${b.metrics.merchantCount} · 优惠券领取 ${b.metrics.couponClaimed}/${b.metrics.couponTotal}`,
+          `- 知识沉淀数据：破界情报 ${b.metrics.intelCount} 条 · 自建索引 ${b.metrics.webIndexCount ?? 0} 条 · 推理足迹 ${b.metrics.reasoningCount ?? 0} 次`,
+          `- 模型估算参考（非实收财务数据）：预估月曝光 ${b.metrics.estimatedExposure.toLocaleString()} 次 · 估算撬动 GMV ¥${b.metrics.estimatedGmv.toLocaleString()}`,
         ].join('\n')
       : '- 无',
   ];
@@ -295,9 +318,37 @@ watch(
             </div>
           </div>
         </div>
+
+        <!-- Live Multi-Platform Buzz (Bilibili / WeChat / News) -->
+        <div class="glass-panel" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px">
+            <strong style="font-size: 14px">全网实时舆情与内容热度（B站视频 · 公众号文章 · 实时资讯）</strong>
+            <span class="glass-tag" :class="buzzLoading ? 'amber' : 'green'" style="font-size: 11px">
+              {{ buzzLoading ? '正在实时拉取…' : `已命中 ${liveBuzz.length} 条真实信源` }}
+            </span>
+          </div>
+          <div v-if="buzzLoading" class="cm-note-meta">正在并发检索「{{ analysisCity }} {{ analysisKeyword }}」相关视频、深度文章与资讯…</div>
+          <div v-else-if="!liveBuzz.length" class="cm-note-meta">暂未命中实时舆情条目，可尝试更换业态关键词后重新生成报告。</div>
+          <div v-else style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px">
+            <a
+              v-for="item in liveBuzz"
+              :key="item.id"
+              :href="item.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.75); border: 1px solid rgba(148,163,184,0.22); text-decoration: none; display: flex; flex-direction: column; gap: 4px"
+            >
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px">
+                <span class="glass-tag blue" style="font-size: 10.5px">{{ item.sourceLabel }}</span>
+                <span v-if="item.metrics" class="glass-tag amber" style="font-size: 10px">{{ item.metrics }}</span>
+              </div>
+              <strong style="font-size: 12.8px; color: var(--ink-primary); line-height: 1.4">{{ item.title }}</strong>
+            </a>
+          </div>
+        </div>
       </template>
 
-      <!-- Tab 2: ROI Simulator -->
+      <!-- Tab 2: ROI Simulator & Stress Test -->
       <template v-else-if="activeTab === 'roi'">
         <div class="glass-grid-2">
           <div class="glass-panel" style="padding: 16px; display: grid; gap: 10px">
@@ -329,24 +380,61 @@ watch(
             </div>
           </div>
         </div>
+
+        <div class="glass-panel" style="padding: 16px; overflow-x: auto">
+          <strong style="font-size: 14px; display: block; margin-bottom: 10px">三档情景压力测试（防盲目乐观）</strong>
+          <table style="width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 520px">
+            <thead>
+              <tr style="text-align: left; color: var(--ink-muted); border-bottom: 1px solid rgba(148,163,184,0.28)">
+                <th style="padding: 7px 6px">经营情景</th>
+                <th style="padding: 7px 6px">有效日单</th>
+                <th style="padding: 7px 6px">预估月营收</th>
+                <th style="padding: 7px 6px">预估月净利润</th>
+                <th style="padding: 7px 6px">预计回本</th>
+                <th style="padding: 7px 6px">风险评级</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="s in roiScenarios"
+                :key="s.label"
+                style="border-bottom: 1px dashed rgba(148,163,184,0.2)"
+                :style="s.label === '基准情景' ? { background: 'rgba(239,246,255,0.55)', fontWeight: '700' } : {}"
+              >
+                <td style="padding: 8px 6px">{{ s.label }}</td>
+                <td style="padding: 8px 6px">{{ s.effDailyOrders }} 单</td>
+                <td style="padding: 8px 6px">¥{{ s.monthlyRevenue.toLocaleString() }}</td>
+                <td style="padding: 8px 6px" :style="{ color: s.netProfit > 0 ? '#059669' : '#be123c' }">¥{{ s.netProfit.toLocaleString() }}</td>
+                <td style="padding: 8px 6px">{{ s.paybackMonths }}</td>
+                <td style="padding: 8px 6px">
+                  <span class="glass-tag" :class="s.netProfit <= 0 ? 'rose' : s.label.includes('乐观') ? 'green' : 'blue'" style="font-size: 11px">{{ s.riskLevel }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </template>
 
-      <!-- Tab 3: Business Closed-Loop & Capability Inventory -->
+      <!-- Tab 3: Honest Metrics & Product Pricing Tiers -->
       <template v-else-if="activeTab === 'business' && biz">
+        <div class="glass-panel" style="padding: 12px 14px; background: rgba(255,251,235,0.8); font-size: 12px; color: #92400e">
+          数据口径说明：以下明确区分「数据库真实落库记录」与「模型测算参考值」，避免将估算指标混淆为实收营收。
+        </div>
+
         <div class="glass-grid-4">
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">预估月度曝光</span><strong style="display:block;font-size:22px;color:#2563eb">{{ biz.metrics.estimatedExposure.toLocaleString() }}</strong><span class="cm-note-meta">活动/笔记/优惠券累计</span></div>
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">优惠券真实领取</span><strong style="display:block;font-size:22px;color:#059669">{{ biz.metrics.couponClaimed }} / {{ biz.metrics.couponTotal }}</strong><span class="cm-note-meta">已落库核销码追踪</span></div>
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">撬动线下 GMV 估算</span><strong style="display:block;font-size:22px;color:#ec4899">¥{{ biz.metrics.estimatedGmv.toLocaleString() }}</strong><span class="cm-note-meta">报名 {{ biz.metrics.signupCount }} 人次</span></div>
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">模拟平台月服务收入</span><strong style="display:block;font-size:22px;color:#d97706">¥{{ biz.metrics.estimatedMonthlyRevenue.toLocaleString() }}</strong><span class="cm-note-meta">认证商家 {{ biz.metrics.merchantCount }} 家</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">真实落库 · 注册与商家</span><strong style="display:block;font-size:22px;color:#2563eb">{{ biz.metrics.userCount }} / {{ biz.metrics.merchantCount }}</strong><span class="cm-note-meta">用户 / 认证商家</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">真实落库 · 优惠券领取</span><strong style="display:block;font-size:22px;color:#059669">{{ biz.metrics.couponClaimed }} / {{ biz.metrics.couponTotal }}</strong><span class="cm-note-meta">核销码实时追踪</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">真实落库 · 知识沉淀</span><strong style="display:block;font-size:22px;color:#7c3aed">{{ biz.metrics.intelCount }} / {{ biz.metrics.webIndexCount ?? 0 }}</strong><span class="cm-note-meta">情报 / 自建索引库</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">模型测算参考（非实收）</span><strong style="display:block;font-size:20px;color:#d97706">¥{{ biz.metrics.estimatedGmv.toLocaleString() }}</strong><span class="cm-note-meta">估算撬动 GMV · 推理 {{ biz.metrics.reasoningCount ?? 0 }} 次</span></div>
         </div>
 
         <div class="glass-panel" style="padding: 16px">
-          <strong style="font-size: 14.5px; display: block; margin-bottom: 10px">四维商业变现矩阵（已与本站功能闭环打通）</strong>
+          <strong style="font-size: 14.5px; display: block; margin-bottom: 10px">商业化交付与定价阶梯（面向 OPC / 独立主理人 / 商家）</strong>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px">
-            <div v-for="s in biz.monetizationStreams" :key="s.name" style="padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.68); display: flex; flex-direction: column; gap: 4px">
+            <div v-for="s in biz.monetizationStreams" :key="s.name" style="padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.75); display: flex; flex-direction: column; gap: 5px; border: 1px solid rgba(148,163,184,0.2)">
               <strong style="font-size: 13.5px">{{ s.name }}</strong>
               <span class="glass-tag blue" style="align-self: flex-start">{{ s.model }}</span>
-              <div style="font-size: 12.5px; font-weight: 700; color: #059669">{{ s.unit }}</div>
+              <div style="font-size: 14px; font-weight: 800; color: #059669">{{ s.unit }}</div>
               <div class="cm-note-meta">{{ s.status }}</div>
             </div>
           </div>

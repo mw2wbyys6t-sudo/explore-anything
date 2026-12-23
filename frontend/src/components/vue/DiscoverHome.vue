@@ -160,51 +160,59 @@ watch(
     <!-- Hero -->
     <section class="glass-panel-strong cm-hero">
       <div>
-        <span class="glass-tag blue">{{ city }} · 栖境</span>
-        <h1 style="font-size: 28px; line-height: 1.35; font-weight: 800; margin: 12px 0">
-          城市很大，<br />总有几条路，适合和对的人慢慢走。
+        <span class="glass-tag blue">{{ city }} · 空间决策与信息差引擎</span>
+        <h1 style="font-size: clamp(25px, 3vw, 31px); line-height: 1.3; font-weight: 800; margin: 12px 0">
+          看清一座城的蓝海机会，<br />用真实数据做出更少踩坑的决定。
         </h1>
-        <p style="font-size: 14px; color: var(--ink-secondary); line-height: 1.75; margin-bottom: 18px">
-          {{ hello }} 告诉我你想怎么过这几天，我照着城里真实存在的店和路线帮你排一排，顺便看看有没有人跟你想去同一个地方。
+        <p style="font-size: 14px; color: var(--ink-secondary); line-height: 1.75; margin-bottom: 16px">
+          {{ hello }} 面向一人公司（OPC）、独立主理人与城市探索者：融合实景空间生态、B站/公众号与全网实时信源、动态星网推演与单店 ROI 压力测试，帮你把信息差转化为可执行方案。
         </p>
 
         <form
-          style="display: flex; gap: 8px; padding: 6px; border-radius: 16px; background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(255, 255, 255, 0.9)"
+          style="display: flex; gap: 8px; padding: 6px; border-radius: 16px; background: rgba(255, 255, 255, 0.78); border: 1px solid rgba(37, 99, 235, 0.22)"
           @submit.prevent="aiQuery.trim() && emit('launchAgent', aiQuery.trim(), city)"
         >
           <input
             v-model="aiQuery"
-            aria-label="描述你的出行想法"
+            aria-label="描述你的探索或决策目标"
             style="flex: 1; min-width: 0; border: none; background: transparent; padding: 8px 10px; font-size: 13.5px; outline: none"
-            placeholder="去哪、几天、大概花多少、喜欢什么……随便说"
+            placeholder="输入想探索的业态、街区或行程目标……"
           />
-          <button type="submit" class="glass-btn-primary">帮我排一排</button>
+          <button type="submit" class="glass-btn-primary">立即规划</button>
         </form>
 
         <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center">
-          <button type="button" class="glass-btn-primary" @click="emit('navigate', 'explore')">看看{{ city }}附近</button>
-          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'reasoning')">灵枢 · AI 推理引擎</button>
+          <button type="button" class="glass-btn-primary" @click="emit('navigate', 'reasoning')">
+            灵枢 · 智汇探索
+          </button>
+          <button type="button" class="glass-btn-secondary" style="border-color: rgba(5, 150, 105, 0.45); color: #047857; font-weight: 700" @click="emit('openReport', '咖啡')">
+            生成选址与 ROI 报告
+          </button>
+          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'explore')">探索地图</button>
           <button type="button" class="glass-btn-secondary" @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', `${city}实景全景`)">VR 实景先看</button>
-          <button type="button" class="glass-btn-secondary" @click="emit('openReport', '咖啡')">商业分析与 ROI 报告</button>
-          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">找个人一起</button>
+          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">同频搭子</button>
           <button type="button" class="glass-btn-secondary" @click="intentModalOpen = true">
-            {{ userIntent ? `${IDENTITY_LABELS[userIntent.identity]} · 调整需求` : '告诉我你的身份与需求' }}
+            {{ userIntent ? `${IDENTITY_LABELS[userIntent.identity]} · 调整需求` : '设置探索画像' }}
+          </button>
+        </div>
+
+        <div style="margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--ink-muted)">
+          <span>高频样例直达：</span>
+          <button type="button" class="glass-pill" style="padding: 3px 10px; font-size: 11.5px" @click="emit('openReport', '咖啡')">
+            {{ city }}咖啡 3km 饱和度报告
+          </button>
+          <button type="button" class="glass-pill" style="padding: 3px 10px; font-size: 11.5px" @click="emit('openReport', '书店')">
+            独立书店蓝海 ROI 测算
+          </button>
+          <button type="button" class="glass-pill" style="padding: 3px 10px; font-size: 11.5px" @click="emit('navigate', 'intel')">
+            OPC 与开源新知情报
           </button>
         </div>
         <div
           v-if="userIntent"
-          style="margin-top: 10px; font-size: 12px; color: var(--ink-muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center"
+          style="margin-top: 8px; font-size: 12px; color: var(--ink-muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center"
         >
           <span>当前为你优先服务：{{ GOAL_LABELS[userIntent.goal] }}</span>
-          <button
-            v-if="userIntent.identity === 'opc' || userIntent.goal === 'intel'"
-            type="button"
-            class="glass-pill"
-            style="padding: 2px 9px; font-size: 11.5px"
-            @click="emit('navigate', 'intel')"
-          >
-            直达破界情报
-          </button>
         </div>
       </div>
 

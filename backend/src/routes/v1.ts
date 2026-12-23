@@ -1217,6 +1217,8 @@ export function createV1Router(): Router {
     const intelCount = safeCount('SELECT COUNT(*) AS c FROM ai_intel_items');
     const vaultCount = safeCount('SELECT COUNT(*) AS c FROM user_intel_vault');
     const chatCount = safeCount('SELECT COUNT(*) AS c FROM city_chat_messages');
+    const reasoningCount = safeCount('SELECT COUNT(*) AS c FROM reasoning_history');
+    const webIndexCount = safeCount('SELECT COUNT(*) AS c FROM web_knowledge_index');
     const estExposure = activityCount * 420 + postCount * 180 + couponClaimed * 65 + merchantCount * 680;
     const estGmv = signupCount * 68 + couponClaimed * 52;
     const estServiceRev = Math.round(merchantCount * 299 + estGmv * 0.06 + userCount * 9.9 * 0.15);
@@ -1235,20 +1237,22 @@ export function createV1Router(): Router {
         intelCount,
         vaultCount,
         chatCount,
+        reasoningCount,
+        webIndexCount,
         estimatedExposure: estExposure,
         estimatedGmv: estGmv,
         estimatedMonthlyRevenue: estServiceRev,
       },
       monetizationStreams: [
-        { name: '商家地图推荐位与活动推广', model: 'CPM / 置顶月费', unit: '¥299–¥999 / 店·月', status: '已上线（首页+地图标注推广）' },
-        { name: '付费活动与局务撮合服务费', model: '交易抽佣', unit: '6% 平台技术服务费', status: '已打通活动报名与商家数据统计' },
-        { name: '探索家会员 & AI 规划增值包', model: '订阅制 SaaS', unit: '¥19 / 月（含无限记忆规划与高清 VR 导出）', status: '已具备长记忆智能体与行程导出' },
-        { name: '商业选址与 ROI 分析报告', model: 'B 端轻量 SaaS', unit: '¥49 / 份 或 季度包', status: '已上线（含一键 Markdown / PDF 报告）' },
+        { name: '单次信息差轻简报', model: '按次交付', unit: '¥19 / 次', status: '实时联网 + 空间盲区速览（支持 Markdown 导出）' },
+        { name: '深度商业选址与 ROI 报告', model: 'B 端轻量 SaaS', unit: '¥49 / 份', status: '含生态配比 + 三档压力测试 + B站/公众号舆情' },
+        { name: 'OPC 探索者会员包', model: '订阅制 SaaS', unit: '¥99 / 月', status: '无限次灵枢推演、历史档案与多城监控' },
+        { name: '商家本地曝光与撮合', model: '置顶月费 + 抽佣', unit: '¥299 / 店·月 起', status: '已打通入驻→发券→领券核销→ROI 回流闭环' },
       ],
       capabilityHighlights: [
         { dimension: '实时空间引擎', scoreRef: '全能力接入', evidence: '矢量地图渲染、安全代理、实景 POI 检索、四模式出行 ETA、聚类热力与步行圈、实况天气' },
-        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比（办公/住宅/交通/竞品）、盲区雷达机会分、动态 ROI 盈亏平衡与回本周期测算' },
-        { dimension: '多元场景融合', scoreRef: '空间联动', evidence: '实景探索地图 × 3D VRM 栖伴动作语音 × 360° VR 双目云探 × 实时隐私雷达 × 破界情报收容箱' },
+        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比、盲区雷达机会分、信息差窗口、三档 ROI 压力测试与回本周期测算' },
+        { dimension: '多元信源融合', scoreRef: '实时联网', evidence: 'B站视频 + 公众号文章 + 资讯/百科/开源/学术 + 自建倒排索引库，动态探索星网联动' },
         { dimension: '商业价值闭环', scoreRef: '真实落库', evidence: 'B2C2B 完整链路：商家入驻→发券→首页/地图曝光→用户领券核销→ROI 与经营数据回收' },
         { dimension: '决策表达导出', scoreRef: '一键导出', evidence: '结构化商业分析报告一键导出 Markdown / 打印 PDF，全站琉璃视觉与六城实景无缝联动' },
       ],
