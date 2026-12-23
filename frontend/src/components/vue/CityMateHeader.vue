@@ -30,7 +30,7 @@ const emit = defineEmits<{
   (e: 'logout'): void;
 }>();
 
-const CITIES = ['杭州', '上海', '成都', '北京'];
+const CITIES = ['杭州', '上海', '成都', '北京', '广州', '深圳'];
 const NAV_ITEMS: Array<{ id: CityMateRoute; label: string }> = [
   { id: 'discover', label: '拾光 · 首页' },
   { id: 'explore', label: '漫游 · 地图' },

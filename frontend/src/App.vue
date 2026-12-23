@@ -42,6 +42,7 @@ const notificationsOpen = ref(false);
 const voiceOpen = ref(false);
 const vrState = ref<{ open: boolean; sceneId?: string; title?: string }>({ open: false });
 const toast = ref('');
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 function openVrScene(sceneId?: string, title?: string) {
   vrState.value = { open: true, sceneId, title };
@@ -49,7 +50,8 @@ function openVrScene(sceneId?: string, title?: string) {
 
 function notify(msg: string) {
   toast.value = msg;
-  setTimeout(() => {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
     toast.value = '';
   }, 2600);
 }
@@ -138,6 +140,15 @@ async function handleLogout() {
         }
       "
       @open-activity="(id) => (activityModalId = id)"
+      @open-vr="(sid, t) => openVrScene(sid, t)"
+      @open-on-map="
+        (loc) => {
+          city = loc.city;
+          mapFocus = loc;
+          route = 'explore';
+          notify(`已在高德地图定位 ${loc.city}${loc.placeName ? ' · ' + loc.placeName : ''}`);
+        }
+      "
     />
 
     <ExploreMapView
@@ -227,7 +238,19 @@ async function handleLogout() {
       :user="fullUser"
       @user-updated="(u) => (fullUser = u)"
       @navigate="(r) => (route = r)"
+      @open-activity="(id) => (activityModalId = id)"
     />
+
+    <section v-else class="glass-container" style="max-width: 560px; margin-top: 40px">
+      <div class="glass-panel-strong" style="padding: 28px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center">
+        <h3 style="margin: 0; font-size: 19px">登录后解锁完整体验</h3>
+        <p style="margin: 0; font-size: 13.5px; color: var(--ink-secondary)">当前页面需要登录账号以同步你的 3D 形象、个人资料、行程与商家数据。</p>
+        <div style="display: flex; gap: 10px">
+          <button type="button" class="glass-btn-primary" @click="viewStage = 'login'">前往登录</button>
+          <button type="button" class="glass-btn-secondary" @click="route = 'discover'">返回首页</button>
+        </div>
+      </div>
+    </section>
 
     <OnboardingGuide
       @navigate="(r) => (route = r)"
@@ -246,7 +269,7 @@ async function handleLogout() {
       @close-messages="messagesOpen = false; activeConversationId = null"
       @close-notifications="notificationsOpen = false"
       @open-vr="(sid, t) => openVrScene(sid, t)"
-      @changed="notify('操作已同步')"
+      @changed="() => { notify('操作已同步'); if (fullUser) void syncUser(); }"
     />
 
     <VrSceneModal

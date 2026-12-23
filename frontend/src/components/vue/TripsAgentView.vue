@@ -357,12 +357,41 @@ watch(
     <div v-if="trips.length === 0" class="glass-panel" style="padding: 18px">暂无已保存行程，使用上方 AI 助手生成并保存即可。</div>
     <div v-else class="glass-grid-2">
       <div v-for="t in trips" :key="t.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 8px">
-        <div style="display: flex; justify-content: space-between">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap">
           <strong>{{ t.title }}</strong>
-          <span class="glass-tag blue">{{ t.city }} · ¥{{ t.budget }}</span>
+          <div style="display: flex; gap: 6px; align-items: center">
+            <span class="glass-tag blue">{{ t.city }} · ¥{{ t.budget }}</span>
+            <button
+              v-if="t.stops.length"
+              type="button"
+              class="glass-pill"
+              style="padding: 2px 8px; font-size: 11px; color: #1d4ed8"
+              @click="
+                emit(
+                  'openTripOnMap',
+                  t.stops.map((s) => ({ name: s.name, lng: s.lng, lat: s.lat })),
+                  t.city
+                )
+              "
+            >
+              地图串联
+            </button>
+          </div>
         </div>
-        <div v-for="s in t.stops" :key="s.id" style="font-size: 12.5px; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,0.55)">
-          Day {{ s.dayIndex }} · {{ s.name }}
+        <div
+          v-for="s in t.stops"
+          :key="s.id"
+          style="font-size: 12.5px; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,0.55); display: flex; justify-content: space-between; align-items: center; gap: 8px"
+        >
+          <span>Day {{ s.dayIndex }} · {{ s.name }}</span>
+          <button
+            v-if="s.id"
+            type="button"
+            style="border: none; background: transparent; cursor: pointer; font-size: 11px; color: var(--ink-muted)"
+            @click="v1Api.deleteTripStop(t.id, s.id).then(loadTrips).catch(() => {})"
+          >
+            移除
+          </button>
         </div>
       </div>
     </div>

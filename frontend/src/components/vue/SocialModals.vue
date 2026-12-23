@@ -32,6 +32,8 @@ const CITY_VR_MAP: Record<string, string> = {
   成都: 'chengdu-yulin',
   上海: 'shanghai-westbund',
   北京: 'beijing-798',
+  广州: 'chengdu-yulin',
+  深圳: 'shanghai-westbund',
 };
 
 const CITY_CENTERS: Record<string, { lng: number; lat: number }> = {
@@ -39,6 +41,8 @@ const CITY_CENTERS: Record<string, { lng: number; lat: number }> = {
   上海: { lng: 121.4737, lat: 31.2304 },
   成都: { lng: 104.0668, lat: 30.657 },
   北京: { lng: 116.4074, lat: 39.9042 },
+  广州: { lng: 113.2644, lat: 23.1291 },
+  深圳: { lng: 114.0579, lat: 22.5431 },
 };
 
 const activity = ref<ActivityRecord | null>(null);

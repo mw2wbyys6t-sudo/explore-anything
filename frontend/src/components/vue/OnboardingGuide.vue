@@ -49,7 +49,7 @@ const GOALS: Array<{ id: UserIntentProfile['goal']; title: string; desc: string;
   { id: 'intel', title: '打破信息差', desc: '每日自动追踪 AI 赛事、免费 API 与各行业商机', route: 'intel' },
 ];
 
-const CITIES = ['杭州', '上海', '成都', '北京'];
+const CITIES = ['杭州', '上海', '成都', '北京', '广州', '深圳'];
 
 const targetRoute = computed<CityMateRoute>(() => {
   return GOALS.find((g) => g.id === form.value.goal)?.route ?? 'explore';

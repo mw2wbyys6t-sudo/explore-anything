@@ -22,7 +22,21 @@ const emit = defineEmits<{
   (e: 'navigate', r: CityMateRoute): void;
   (e: 'launchAgent', prompt: string, targetCity: string): void;
   (e: 'openActivity', id: number): void;
+  (e: 'openVr', sceneId: string, title: string): void;
+  (e: 'openOnMap', loc: { city: string; placeName?: string; lng?: number; lat?: number }): void;
 }>();
+
+const CITY_VR_MAP: Record<string, string> = {
+  杭州: 'hangzhou-westlake',
+  成都: 'chengdu-yulin',
+  上海: 'shanghai-westbund',
+  北京: 'beijing-798',
+  广州: 'chengdu-yulin',
+  深圳: 'shanghai-westbund',
+};
+
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const todayLabel = WEEKDAYS[new Date().getDay()];
 
 const aiQuery = ref('');
 const activities = ref<ActivityRecord[]>([]);
@@ -42,13 +56,18 @@ const HOT_CITIES = [
 ];
 
 /** 主理人手记：按城市写的、带具体时间地点的小建议 */
-const KEEPER_NOTES: Record<string, { date: string; text: string }> = {
-  杭州: { date: '本周四 · 小雨转阴', text: '这周别赶西湖的人潮。周五下午三点后去杨公堤，雨停之后的雾刚好散一半，我上次在茅家埠码头那儿坐了一小时，只碰到两个钓鱼的大爷。' },
-  上海: { date: '本周四 · 多云', text: '西岸美术馆周二闭馆，别白跑。想看展又怕人多，周三上午最清静。看完往南走十分钟有家面包店，可颂下午两点出炉。' },
-  成都: { date: '本周四 · 阴', text: '成都这几天阴，适合吃火锅。玉林路那几家晚上八点后才热闹，想安静就六点前去。喝完茶别急着走，人民公园的相亲角很有意思。' },
-  北京: { date: '本周四 · 晴 · 有风', text: '风大，出门戴帽子。下午四点的光打在鼓楼的砖墙上特别好看，从南锣绕过去，避开主街，走雨儿胡同。' },
+const KEEPER_NOTES: Record<string, { weather: string; text: string }> = {
+  杭州: { weather: '微风 · 适合漫步', text: '这周别赶西湖的人潮。下午三点后去杨公堤，光线刚好柔和下来，去茅家埠码头那儿坐一会儿，风吹水面很解压。' },
+  上海: { weather: '多云 · 适宜看展', text: '西岸美术馆周二闭馆，别白跑。想看展又怕人多，上午最清静。看完往南走十分钟沿滨江吹吹风很舒服。' },
+  成都: { weather: '舒适 · 适合慢逛', text: '玉林路那几家晚上八点后才热闹，想安静就傍晚前去。喝完手冲别急着走，顺便去街角黑胶店坐会儿。' },
+  北京: { weather: '晴朗 · 光影极佳', text: '下午四点的斜阳打在 798 红砖厂房上特别出片，避开主街往侧巷里走，还能碰到安静的独立书店。' },
+  广州: { weather: '暖风 · 洋房扫街', text: '东山口红砖老洋房树荫很密，三点以后去逛买手店和独立咖啡馆最舒服，记得带相机拍街角光影。' },
+  深圳: { weather: '清朗 · 城更新地标', text: '南头古城傍晚亮灯很有氛围，老城墙与现代设计店穿插着逛，一路走到底刚好顺路吃饭。' },
 };
-const keeperNote = computed(() => KEEPER_NOTES[props.city] ?? KEEPER_NOTES['杭州']);
+const keeperNote = computed(() => {
+  const n = KEEPER_NOTES[props.city] ?? KEEPER_NOTES['杭州'];
+  return { date: `本${todayLabel} · ${n.weather}`, text: n.text };
+});
 const hello = computed(() => greeting(props.city));
 const promptExample = computed(() => `这周末想在${props.city}待两天，预算八百左右，爱吃、爱拍照，别安排太满`);
 
@@ -137,6 +156,7 @@ watch(
 
         <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center">
           <button type="button" class="glass-btn-primary" @click="emit('navigate', 'explore')">看看{{ city }}附近</button>
+          <button type="button" class="glass-btn-secondary" @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', `${city}实景全景`)">VR 实景先看</button>
           <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">找个人一起</button>
           <button type="button" class="glass-btn-secondary" @click="intentModalOpen = true">
             {{ userIntent ? `${IDENTITY_LABELS[userIntent.identity]} · 调整需求` : '告诉我你的身份与需求' }}
@@ -204,7 +224,7 @@ watch(
           :key="rec.poi.id"
           class="glass-panel"
           style="padding: 16px; display: flex; flex-direction: column; gap: 8px; cursor: pointer"
-          @click="emit('navigate', 'explore')"
+          @click="emit('openOnMap', { city: rec.poi.city || city, placeName: rec.poi.name, lng: rec.poi.lng, lat: rec.poi.lat })"
         >
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px">
             <span class="glass-tag blue">{{ rec.poi.domainLabel }}</span>
@@ -328,7 +348,16 @@ watch(
     </div>
     <SkeletonCards v-if="loading" :cards="3" />
     <div v-else class="glass-grid-3">
-      <div v-for="p in partners" :key="p.user.id" class="glass-panel" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
+      <div
+        v-for="p in partners"
+        :key="p.user.id"
+        class="glass-panel"
+        role="button"
+        tabindex="0"
+        style="padding: 18px; display: flex; flex-direction: column; gap: 10px; cursor: pointer"
+        @click="emit('navigate', 'partners')"
+        @keydown.enter="emit('navigate', 'partners')"
+      >
         <div style="display: flex; align-items: center; gap: 12px">
           <AnimeAvatar :config="p.user.avatarConfig" :size="50" />
           <div style="flex: 1">

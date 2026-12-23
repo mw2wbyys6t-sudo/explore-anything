@@ -103,6 +103,8 @@ function handleGreetFromRadar(blip: RadarBlip) {
           <option value="上海">上海</option>
           <option value="成都">成都</option>
           <option value="北京">北京</option>
+          <option value="广州">广州</option>
+          <option value="深圳">深圳</option>
         </select>
       </div>
     </div>
