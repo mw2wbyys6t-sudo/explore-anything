@@ -234,16 +234,6 @@ const handleGridTraffic = () =>
     })
   );
 
-const handleRoadTraffic = () =>
-  runAsync('road_traffic', () =>
-    qianyuApi.submitRoadTraffic({
-      area: areaCircle.value,
-      startTime: startDate.value,
-      endTime: endDate.value,
-      label: `${props.city}道路车流热度`,
-    })
-  );
-
 const handleCategoryStats = () =>
   runSync('cat', `${props.city}「${categoryKeyword.value}」周边分布`, () =>
     qianyuApi.poiCategoryStats({ area: areaCircle.value, nameKeywords: categoryKeyword.value.trim() || '咖啡' })
@@ -489,7 +479,6 @@ onMounted(() => {
           <input v-model="brandInput" class="glass-input" style="flex: 1; min-width: 140px" placeholder="品牌名，逗号分隔" />
           <button type="button" class="glass-btn-secondary" style="font-size: 12px" :disabled="busyAction === 'brand'" @click="handleBrandSearch">检索品牌</button>
           <button type="button" class="glass-pill" style="font-size: 11.5px" :disabled="busyAction === 'grid_traffic'" @click="handleGridTraffic">片区客流</button>
-          <button type="button" class="glass-pill" style="font-size: 11.5px" :disabled="busyAction === 'road_traffic'" @click="handleRoadTraffic">道路车流</button>
         </div>
         <div v-if="syncResult" style="padding: 10px; border-radius: 10px; background: rgba(248,250,252,0.9)">
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px">

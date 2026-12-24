@@ -16,22 +16,11 @@ export type QianyuToolName =
   | 'direction'
   | 'ip_location'
   | 'personal_map'
-  | 'schema_navi'
-  | 'schema_take_taxi'
   | 'brand_search'
   | 'poi_category_stats'
-  | 'poi_brand_stats'
-  | 'grid_poi_category_stats'
-  | 'grid_poi_brand_stats'
   | 'isochrone'
-  | 'area_select'
   | 'grid_traffic_stats'
-  | 'road_traffic_count'
-  | 'stay_statistics'
-  | 'crowd_set_count'
   | 'single_location_profile'
-  | 'crowd_aggregate_profile'
-  | 'crowd_batch_profile'
   | 'get_task_status'
   | 'get_task_result';
 
@@ -43,39 +32,21 @@ export interface QianyuCapabilityMeta {
   description: string;
 }
 
-/**
- * Complete catalog of all 24 tools exposed by the Qianyu Open Platform MCP server.
- * Used for capability introspection without ever leaking API credentials.
- */
+/** Actively integrated spatial capabilities used across the site. */
 export const QIANYU_CAPABILITIES: QianyuCapabilityMeta[] = [
-  // Foundation & Deep-Links (8)
-  { name: 'geo', label: '地理编码', category: 'foundation', billing: 'credits', description: '结构化地址转 GCJ-02 坐标' },
-  { name: 'regeocode', label: '逆地理编码与 AOI', category: 'foundation', billing: 'credits', description: '单点或批量（≤10）坐标反解地址与商圈面' },
-  { name: 'text_search', label: '关键词检索与消歧', category: 'foundation', billing: 'credits', description: '单查或批量（≤10组）POI 检索' },
-  { name: 'direction', label: '四模式路径规划', category: 'foundation', billing: 'credits', description: '步行 / 骑行 / 公交 / 驾车路径与耗时' },
-  { name: 'ip_location', label: 'IP 城市定位', category: 'foundation', billing: 'credits', description: '国内公网 IPv4 归属城市与行政区' },
-  { name: 'personal_map', label: '可分享路线地图', category: 'foundation', billing: 'credits', description: '多点位与路线生成分享链接与二维码' },
-  { name: 'schema_navi', label: '一键唤起导航', category: 'foundation', billing: 'free', description: '生成目的地导航 App 唤起链接' },
-  { name: 'schema_take_taxi', label: '一键唤起打车', category: 'foundation', billing: 'free', description: '生成起终点打车 App 唤起链接' },
-  // Sync Spatial & Brand Stats (5)
-  { name: 'brand_search', label: '品牌编码检索', category: 'spatial_stats', billing: 'credits', description: '品牌名模糊查询标准编码，供统计联动' },
-  { name: 'poi_category_stats', label: '围栏品类统计', category: 'spatial_stats', billing: 'credits', description: '圆形/多边形/GeoJSON 围栏内精准 POI 品类分布' },
-  { name: 'poi_brand_stats', label: '围栏品牌统计', category: 'spatial_stats', billing: 'credits', description: '围栏内各品牌门店数量矩阵' },
-  { name: 'grid_poi_category_stats', label: '网格品类热力统计', category: 'spatial_stats', billing: 'credits', description: '100m / 500m 网格内业态品类分布' },
-  { name: 'grid_poi_brand_stats', label: '网格品牌热力统计', category: 'spatial_stats', billing: 'credits', description: '100m / 500m 网格内品牌分布密度' },
-  // Async Spatio-Temporal & Crowd Big-Data (9)
-  { name: 'isochrone', label: '多模式等时圈', category: 'async_bigdata', billing: 'credits', description: '6 种交通方式 × 1–60 分钟真实可达圈 GeoJSON' },
-  { name: 'area_select', label: '公交线路圈选', category: 'async_bigdata', billing: 'credits', description: '公交线路缓冲区 GeoJSON 围栏生成' },
-  { name: 'grid_traffic_stats', label: '网格客流与常驻', category: 'async_bigdata', billing: 'credits', description: '区域网格客流、常驻规模及工作日/节假日统计' },
-  { name: 'road_traffic_count', label: '道路车流统计', category: 'async_bigdata', billing: 'credits', description: '指定范围每条道路按天车辆数与车次数' },
-  { name: 'stay_statistics', label: 'POI 驻留人数', category: 'async_bigdata', billing: 'credits', description: '地点驻留人数（支持逐小时曲线与画像）' },
-  { name: 'crowd_set_count', label: '人群集合交并差', category: 'async_bigdata', billing: 'credits', description: '多地点到访/驻留客群去重交并差计数' },
-  { name: 'single_location_profile', label: '单地点客群画像', category: 'async_bigdata', billing: 'credits', description: '单地点到访规模、年龄/学历/消费力/常驻城市画像' },
-  { name: 'crowd_aggregate_profile', label: '多地点聚合画像', category: 'async_bigdata', billing: 'credits', description: '1–200 个地点人群取并集去重整体画像' },
-  { name: 'crowd_batch_profile', label: '多地点对比画像', category: 'async_bigdata', billing: 'credits', description: '5–40 个候选范围分别画像横向对比' },
-  // Task Control (2)
-  { name: 'get_task_status', label: '任务进度查询', category: 'task_control', billing: 'free', description: '按 taskId 查询异步任务排队/运行/完成状态' },
-  { name: 'get_task_result', label: '任务结果读取', category: 'task_control', billing: 'free', description: '按 taskId 拉取结果或下载引用' },
+  { name: 'geo', label: '地址找点', category: 'foundation', billing: 'credits', description: '结构化地址转坐标' },
+  { name: 'regeocode', label: '所属片区识别', category: 'foundation', billing: 'credits', description: '坐标查询地址与所属商圈' },
+  { name: 'text_search', label: '多主题地点搜索', category: 'foundation', billing: 'credits', description: '单查或批量地点检索' },
+  { name: 'direction', label: '出行路线规划', category: 'foundation', billing: 'credits', description: '步行 / 骑行 / 公交 / 驾车耗时与路线' },
+  { name: 'ip_location', label: '所在城市识别', category: 'foundation', billing: 'credits', description: '根据网络地址识别所在城市' },
+  { name: 'personal_map', label: '分享路线图', category: 'foundation', billing: 'credits', description: '将行程生成可分享地图与二维码' },
+  { name: 'brand_search', label: '品牌检索', category: 'spatial_stats', billing: 'credits', description: '查询品牌标准编码' },
+  { name: 'poi_category_stats', label: '周边业态分布', category: 'spatial_stats', billing: 'credits', description: '商圈围栏内业态数量统计' },
+  { name: 'isochrone', label: '真实出行圈', category: 'async_bigdata', billing: 'credits', description: '按路网计算指定时长可达范围' },
+  { name: 'grid_traffic_stats', label: '片区客流热度', category: 'async_bigdata', billing: 'credits', description: '区域客流与常驻热度统计' },
+  { name: 'single_location_profile', label: '到店客群画像', category: 'async_bigdata', billing: 'credits', description: '单地点或商圈到店人群特征画像' },
+  { name: 'get_task_status', label: '分析进度查询', category: 'task_control', billing: 'free', description: '查询异步测算任务状态' },
+  { name: 'get_task_result', label: '分析结果读取', category: 'task_control', billing: 'free', description: '读取已完成任务的结果' },
 ];
 
 export interface QianyuArea {
@@ -120,7 +91,7 @@ function stableHash(input: unknown): string {
 function extractMcpPayload<T>(raw: Record<string, unknown>): T {
   if (raw.error && typeof raw.error === 'object') {
     const err = raw.error as { message?: string; code?: number };
-    throw new Error(`千舆平台错误 [${err.code ?? 'RPC'}]: ${err.message || '调用失败'}`);
+    throw new Error(`空间服务错误 [${err.code ?? 'RPC'}]: ${err.message || '调用失败'}`);
   }
   const result = (raw.result && typeof raw.result === 'object' ? raw.result : raw) as {
     isError?: boolean;
@@ -130,7 +101,7 @@ function extractMcpPayload<T>(raw: Record<string, unknown>): T {
 
   if (result.isError) {
     const text = result.content?.map((c) => c.text || '').join('\n').trim() || '上游返回错误';
-    throw new Error(`千舆工具执行失败: ${text}`);
+    throw new Error(`空间服务执行失败: ${text}`);
   }
 
   if (result.structuredContent !== undefined) {
@@ -153,7 +124,6 @@ function parseSseOrJson(rawText: string): Record<string, unknown> {
   if (trimmed.startsWith('{')) {
     return JSON.parse(trimmed) as Record<string, unknown>;
   }
-  // Handle SSE fallback (`data: {...}`)
   const lines = trimmed.split(/\r?\n/);
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i].trim();
@@ -164,13 +134,9 @@ function parseSseOrJson(rawText: string): Record<string, unknown> {
       }
     }
   }
-  throw new Error('千舆平台返回了无法解析的响应格式');
+  throw new Error('空间服务返回了无法解析的响应格式');
 }
 
-/**
- * Low-level JSON-RPC 2.0 `tools/call` client for Qianyu MCP Server.
- * Never logs or exposes API keys. Supports SQLite caching for safe read/stat calls.
- */
 export async function callQianyuTool<T = Record<string, unknown>>(
   tool: QianyuToolName,
   args: Record<string, unknown>,
@@ -195,10 +161,7 @@ export async function callQianyuTool<T = Record<string, unknown>>(
     jsonrpc: '2.0',
     id: rpcSeq++,
     method: 'tools/call',
-    params: {
-      name: tool,
-      arguments: args,
-    },
+    params: { name: tool, arguments: args },
   };
 
   const controller = new AbortController();
@@ -216,7 +179,7 @@ export async function callQianyuTool<T = Record<string, unknown>>(
     });
     const text = await res.text();
     if (!res.ok) {
-      throw new Error(`千舆平台 HTTP ${res.status}: ${text.slice(0, 200)}`);
+      throw new Error(`空间服务 HTTP ${res.status}: ${text.slice(0, 200)}`);
     }
     const parsed = parseSseOrJson(text);
     const data = extractMcpPayload<T>(parsed);
@@ -235,40 +198,6 @@ export async function callQianyuTool<T = Record<string, unknown>>(
   }
 }
 
-/**
- * Also supports direct Qianyu REST gateway calls (e.g. POST /lbs/geo) as an explicit helper.
- */
-export async function callQianyuRest<T = Record<string, unknown>>(
-  path: string,
-  requestBody: Record<string, unknown>,
-  timeoutMs = 15000
-): Promise<T> {
-  const key = getQianyuKey();
-  if (!key) throw new Error('QIANYU_API_KEY / AMAP_WEB_KEY 未配置');
-  const { qianyuRestBase } = getConfig();
-  const url = `${qianyuRestBase.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ request: requestBody }),
-      signal: controller.signal,
-    });
-    const json = (await res.json()) as { code?: number; message?: string; data?: T };
-    if (!res.ok || (typeof json.code === 'number' && json.code !== 0)) {
-      throw new Error(`千舆 REST 错误 [${json.code ?? res.status}]: ${json.message || '请求失败'}`);
-    }
-    return (json.data ?? (json as unknown as T)) as T;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Probe Qianyu MCP server connectivity & tool count (free metadata request, does not deduct credits).
- */
 export async function getQianyuStatus(): Promise<{
   enabled: boolean;
   connected: boolean;
@@ -282,23 +211,18 @@ export async function getQianyuStatus(): Promise<{
     return {
       enabled: false,
       connected: false,
-      serverName: 'qianyu-platform',
+      serverName: 'spatial-platform',
       serverVersion: '',
       toolCount: QIANYU_CAPABILITIES.length,
       tools: QIANYU_CAPABILITIES,
-      note: '尚未配置空间平台凭据',
+      note: '尚未配置空间服务凭据',
     };
   }
-  const cacheKey = 'qianyu:status:probe';
+  const cacheKey = 'qianyu:status:probe:v2';
   const cached = getCached<{ connected: boolean; serverName: string; serverVersion: string; toolCount: number }>(cacheKey);
   const cleanNote = '空间数据与客群研判服务运行正常';
   if (cached) {
-    return {
-      enabled: true,
-      ...cached,
-      tools: QIANYU_CAPABILITIES,
-      note: cleanNote,
-    };
+    return { enabled: true, ...cached, tools: QIANYU_CAPABILITIES, note: cleanNote };
   }
   try {
     const { qianyuMcpUrl } = getConfig();
@@ -309,30 +233,19 @@ export async function getQianyuStatus(): Promise<{
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',
       },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: rpcSeq++,
-        method: 'tools/list',
-        params: {},
-      }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: rpcSeq++, method: 'tools/list', params: {} }),
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const parsed = parseSseOrJson(text) as { result?: { tools?: Array<{ name: string }> } };
-    const count = parsed.result?.tools?.length ?? QIANYU_CAPABILITIES.length;
-    const probe = { connected: true, serverName: 'qianyu-platform', serverVersion: '0.1.0', toolCount: count };
+    parseSseOrJson(text);
+    const probe = { connected: true, serverName: 'spatial-platform', serverVersion: '0.1.0', toolCount: QIANYU_CAPABILITIES.length };
     setCached(cacheKey, probe, 1000 * 60 * 10);
-    return {
-      enabled: true,
-      ...probe,
-      tools: QIANYU_CAPABILITIES,
-      note: cleanNote,
-    };
+    return { enabled: true, ...probe, tools: QIANYU_CAPABILITIES, note: cleanNote };
   } catch (err) {
     return {
       enabled: true,
       connected: false,
-      serverName: 'qianyu-platform',
+      serverName: 'spatial-platform',
       serverVersion: '',
       toolCount: QIANYU_CAPABILITIES.length,
       tools: QIANYU_CAPABILITIES,
@@ -340,10 +253,6 @@ export async function getQianyuStatus(): Promise<{
     };
   }
 }
-
-// =========================================================================
-// Group A: Foundation LBS & Free App Deep-Links (8 tools)
-// =========================================================================
 
 export async function qianyuGeo(address: string, city?: string, requestId?: string) {
   const args: Record<string, unknown> = { address };
@@ -369,7 +278,7 @@ export async function qianyuRegeocode(params: {
     args.longitude = roundCoord(params.longitude);
     args.latitude = roundCoord(params.latitude);
   } else {
-    throw new Error('请提供单点经纬度或批量坐标数组（最多10点）');
+    throw new Error('请提供有效经纬度');
   }
   if (typeof params.withAoi === 'boolean') args.withAoi = params.withAoi;
   if (params.requestId) args.requestId = params.requestId;
@@ -393,7 +302,7 @@ export async function qianyuTextSearch(params: {
     args.keywords = params.keywords;
     if (params.city) args.city = params.city;
   } else {
-    throw new Error('请提供 keywords 或批量 queries');
+    throw new Error('请提供搜索关键词');
   }
   if (typeof params.cityLimit === 'boolean') args.cityLimit = params.cityLimit;
   if (params.extensions) args.extensions = params.extensions;
@@ -428,37 +337,6 @@ export async function qianyuIpLocation(ip: string, requestId?: string) {
   return callQianyuTool('ip_location', args, { cacheTtlMs: 1000 * 60 * 60 * 6 });
 }
 
-/** FREE: Generate native map App navigation deep-link */
-export async function qianyuSchemaNavi(lon: number, lat: number, requestId?: string) {
-  const args: Record<string, unknown> = { lon: roundCoord(lon), lat: roundCoord(lat) };
-  if (requestId) args.requestId = requestId;
-  return callQianyuTool<{ schemaUrl?: string }>('schema_navi', args, { cacheTtlMs: 1000 * 60 * 60 * 24 });
-}
-
-/** FREE: Generate ride-hailing deep-link */
-export async function qianyuSchemaTakeTaxi(params: {
-  dlon: number;
-  dlat: number;
-  dname: string;
-  slon?: number;
-  slat?: number;
-  sname?: string;
-  requestId?: string;
-}) {
-  const args: Record<string, unknown> = {
-    dlon: roundCoord(params.dlon),
-    dlat: roundCoord(params.dlat),
-    dname: params.dname,
-  };
-  if (typeof params.slon === 'number' && typeof params.slat === 'number') {
-    args.slon = roundCoord(params.slon);
-    args.slat = roundCoord(params.slat);
-    if (params.sname) args.sname = params.sname;
-  }
-  if (params.requestId) args.requestId = params.requestId;
-  return callQianyuTool<{ schemaUrl?: string }>('schema_take_taxi', args, { cacheTtlMs: 1000 * 60 * 60 * 6 });
-}
-
 export async function qianyuPersonalMap(params: {
   orgName: string;
   lineList: Array<{
@@ -485,17 +363,10 @@ export async function qianyuPersonalMap(params: {
   return callQianyuTool('personal_map', args, { cacheTtlMs: 1000 * 60 * 60 });
 }
 
-// =========================================================================
-// Group B: Sync Spatial & Brand Analytics (5 tools)
-// =========================================================================
-
 export async function qianyuBrandSearch(brandNames: string, requestId?: string) {
   return callQianyuTool(
     'brand_search',
-    {
-      request: { brandNames },
-      requestId: requestId || nextRequestId('brand'),
-    },
+    { request: { brandNames }, requestId: requestId || nextRequestId('brand') },
     { cacheTtlMs: 1000 * 60 * 60 * 24 }
   );
 }
@@ -510,43 +381,6 @@ export async function qianyuPoiCategoryStats(
     { cacheTtlMs: 1000 * 60 * 60 }
   );
 }
-
-export async function qianyuPoiBrandStats(
-  request: { area: QianyuArea; brandCodes: string },
-  requestId?: string
-) {
-  return callQianyuTool(
-    'poi_brand_stats',
-    { request, requestId: requestId || nextRequestId('poibrand') },
-    { cacheTtlMs: 1000 * 60 * 60 }
-  );
-}
-
-export async function qianyuGridPoiCategoryStats(
-  request: { area: QianyuArea; categoryIds?: string; nameKeywords?: string; gridSize?: 100 | 500 },
-  requestId?: string
-) {
-  return callQianyuTool(
-    'grid_poi_category_stats',
-    { request, requestId: requestId || nextRequestId('gridcat') },
-    { cacheTtlMs: 1000 * 60 * 60 }
-  );
-}
-
-export async function qianyuGridPoiBrandStats(
-  request: { area: QianyuArea; brandCodes: string; gridSize?: 100 | 500 },
-  requestId?: string
-) {
-  return callQianyuTool(
-    'grid_poi_brand_stats',
-    { request, requestId: requestId || nextRequestId('gridbrand') },
-    { cacheTtlMs: 1000 * 60 * 60 }
-  );
-}
-
-// =========================================================================
-// Group C: Async Big-Data & Crowd Intelligence (9 submitters + 2 pollers)
-// =========================================================================
 
 async function submitAsyncTask(
   tool: QianyuToolName,
@@ -565,7 +399,7 @@ async function submitAsyncTask(
   const taskId = String((raw.taskId ?? (raw.data as Record<string, unknown> | undefined)?.taskId ?? '')).trim();
   const taskType = String((raw.taskType ?? (raw.data as Record<string, unknown> | undefined)?.taskType ?? '')).trim();
   if (!taskId) {
-    throw new Error(`千舆异步任务未返回 taskId：${JSON.stringify(raw).slice(0, 180)}`);
+    throw new Error(`分析任务未返回有效编号：${JSON.stringify(raw).slice(0, 180)}`);
   }
   const task = upsertQianyuTask({
     taskId,
@@ -600,18 +434,9 @@ export async function submitIsochroneTask(
     'isochrone',
     request,
     userId,
-    label || `${request.originName || request.location} ${request.travelTimeMinutes}分钟等时圈`,
+    label || `${request.originName || request.location} ${request.travelTimeMinutes}分钟出行圈`,
     requestId
   );
-}
-
-export async function submitAreaSelectTask(
-  request: { busLines: Array<{ citycode: string; keyName: string; bufferRadius?: number }> },
-  userId: number,
-  label?: string,
-  requestId?: string
-) {
-  return submitAsyncTask('area_select', request, userId, label || `公交线路圈选 (${request.busLines.length}条)`, requestId);
 }
 
 export async function submitGridTrafficTask(
@@ -620,41 +445,7 @@ export async function submitGridTrafficTask(
   label?: string,
   requestId?: string
 ) {
-  return submitAsyncTask('grid_traffic_stats', request, userId, label || `网格客流 ${request.startTime}–${request.endTime}`, requestId);
-}
-
-export async function submitRoadTrafficTask(
-  request: { area: QianyuArea; startTime: string; endTime: string },
-  userId: number,
-  label?: string,
-  requestId?: string
-) {
-  return submitAsyncTask('road_traffic_count', request, userId, label || `道路车流 ${request.startTime}–${request.endTime}`, requestId);
-}
-
-export async function submitStayStatisticsTask(
-  request: {
-    poiId: string;
-    startTime: string;
-    endTime: string;
-    hourly?: boolean;
-    includeProfile?: boolean;
-    profileKeys?: string[];
-  },
-  userId: number,
-  label?: string,
-  requestId?: string
-) {
-  return submitAsyncTask('stay_statistics', request, userId, label || `驻留统计 (${request.poiId})`, requestId);
-}
-
-export async function submitCrowdSetCountTask(
-  request: { query: Record<string, unknown> },
-  userId: number,
-  label?: string,
-  requestId?: string
-) {
-  return submitAsyncTask('crowd_set_count', request, userId, label || '人群集合交并差统计', requestId);
+  return submitAsyncTask('grid_traffic_stats', request, userId, label || `片区客流 ${request.startTime}–${request.endTime}`, requestId);
 }
 
 export async function submitSingleLocationProfileTask(
@@ -670,38 +461,9 @@ export async function submitSingleLocationProfileTask(
   label?: string,
   requestId?: string
 ) {
-  return submitAsyncTask('single_location_profile', request, userId, label || `单地点画像 ${request.startTime}–${request.endTime}`, requestId);
+  return submitAsyncTask('single_location_profile', request, userId, label || `到店客群画像 ${request.startTime}–${request.endTime}`, requestId);
 }
 
-export async function submitCrowdAggregateProfileTask(
-  request: {
-    locations: Array<QianyuArea>;
-    startTime: string;
-    endTime: string;
-    profileKeys?: string[];
-  },
-  userId: number,
-  label?: string,
-  requestId?: string
-) {
-  return submitAsyncTask('crowd_aggregate_profile', request, userId, label || `多地点聚合画像 (${request.locations.length}点)`, requestId);
-}
-
-export async function submitCrowdBatchProfileTask(
-  request: {
-    ranges: Array<{ label: string; area: QianyuArea }>;
-    startTime: string;
-    endTime: string;
-    profileKeys?: string[];
-  },
-  userId: number,
-  label?: string,
-  requestId?: string
-) {
-  return submitAsyncTask('crowd_batch_profile', request, userId, label || `多地点对比画像 (${request.ranges.length}范围)`, requestId);
-}
-
-/** FREE: Query existing async task status & auto-fetch result if completed */
 export async function refreshQianyuTask(taskId: string, taskType?: string) {
   const existing = getQianyuTask(taskId);
   const tType = taskType || existing?.taskType || undefined;
@@ -732,7 +494,7 @@ export async function refreshQianyuTask(taskId: string, taskType?: string) {
       errorMsg = err instanceof Error ? err.message : '结果拉取失败';
     }
   } else if (statusCode === 3) {
-    errorMsg = String(inner.message ?? inner.errorMsg ?? '任务执行失败');
+    errorMsg = String(inner.message ?? inner.errorMsg ?? '分析执行失败');
   }
 
   if (existing) {
@@ -748,7 +510,6 @@ export async function refreshQianyuTask(taskId: string, taskType?: string) {
   return { task: null, status: sData, result: resultPayload };
 }
 
-/** FREE: Explicit result read endpoint */
 export async function fetchQianyuTaskResult(taskId: string, taskType?: string) {
   const existing = getQianyuTask(taskId);
   const tType = taskType || existing?.taskType || undefined;

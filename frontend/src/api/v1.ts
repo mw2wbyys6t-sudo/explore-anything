@@ -832,19 +832,6 @@ export const qianyuApi = {
       note: string;
     }>('/api/v1/qianyu/status'),
 
-  // Free App deep-links
-  schemaNavi: (lon: number, lat: number) =>
-    v1Fetch<{ ok: boolean; schemaUrl: string; cached?: boolean }>('/api/v1/qianyu/schema-navi', {
-      method: 'POST',
-      body: JSON.stringify({ lon, lat }),
-    }),
-  schemaTaxi: (payload: { dlon: number; dlat: number; dname: string; slon?: number; slat?: number; sname?: string }) =>
-    v1Fetch<{ ok: boolean; schemaUrl: string; cached?: boolean }>('/api/v1/qianyu/schema-taxi', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  // Foundation LBS
   geo: (address: string, city?: string) =>
     v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/geo', {
       method: 'POST',
@@ -880,8 +867,6 @@ export const qianyuApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-
-  // Sync spatial & brand analytics
   searchBrands: (brandNames: string) =>
     v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/brands/search', {
       method: 'POST',
@@ -892,23 +877,6 @@ export const qianyuApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  poiBrandStats: (payload: { area: Record<string, unknown>; brandCodes: string }) =>
-    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/stats/poi-brand', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  gridPoiCategoryStats: (payload: { area: Record<string, unknown>; categoryIds?: string; nameKeywords?: string; gridSize?: 100 | 500 }) =>
-    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/stats/grid-category', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  gridPoiBrandStats: (payload: { area: Record<string, unknown>; brandCodes: string; gridSize?: 100 | 500 }) =>
-    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/stats/grid-brand', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  // Async big-data submitters
   submitIsochrone: (payload: {
     location: string;
     travelTimeMinutes: number;
@@ -920,28 +888,8 @@ export const qianyuApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  submitAreaSelect: (payload: { busLines: Array<{ citycode: string; keyName: string; bufferRadius?: number }>; label?: string }) =>
-    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/area-select', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
   submitGridTraffic: (payload: { area: Record<string, unknown>; startTime: string; endTime: string; label?: string }) =>
     v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/grid-traffic', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  submitRoadTraffic: (payload: { area: Record<string, unknown>; startTime: string; endTime: string; label?: string }) =>
-    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/road-traffic', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  submitStayStats: (payload: { poiId: string; startTime: string; endTime: string; hourly?: boolean; includeProfile?: boolean; label?: string }) =>
-    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/stay-stats', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  submitCrowdSetCount: (payload: { query: Record<string, unknown>; label?: string }) =>
-    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/crowd-set-count', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -950,18 +898,6 @@ export const qianyuApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  submitAggregateProfile: (payload: { locations: Array<Record<string, unknown>>; startTime: string; endTime: string; label?: string }) =>
-    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/profile/aggregate', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  submitBatchProfile: (payload: { ranges: Array<{ label: string; area: Record<string, unknown> }>; startTime: string; endTime: string; label?: string }) =>
-    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/profile/batch', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  // Task tracking (free)
   listTasks: () => v1Fetch<{ tasks: QianyuTaskRecord[] }>('/api/v1/qianyu/tasks'),
   refreshTask: (taskId: string, taskType?: string) =>
     v1Fetch<{ task: QianyuTaskRecord | null; status: Record<string, unknown>; result: unknown }>(

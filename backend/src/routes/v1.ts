@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { UPLOADS_DIR, getConfig, isDeepSeekEnabled, isQianyuEnabled } from '../config.js';
+import { QIANYU_CAPABILITIES } from '../amap/qianyuClient.js';
 import { qianyuRouter } from './qianyu.js';
 import {
   deleteReasoningHistory,
@@ -1243,7 +1244,7 @@ export function createV1Router(): Router {
         webIndexCount,
         qianyuTaskCount,
         qianyuEnabled: isQianyuEnabled(),
-        qianyuToolCount: 24,
+        qianyuToolCount: QIANYU_CAPABILITIES.length,
         estimatedExposure: estExposure,
         estimatedGmv: estGmv,
         estimatedMonthlyRevenue: estServiceRev,
@@ -1255,7 +1256,7 @@ export function createV1Router(): Router {
         { name: '商家本地曝光与撮合', model: '置顶月费 + 抽佣', unit: '¥299 / 店·月 起', status: '已打通入驻→发券→领券核销→ROI 回流闭环' },
       ],
       capabilityHighlights: [
-        { dimension: '实时空间洞察', scoreRef: '全城同步', evidence: '街区找点、四模式出行对比、真实出行圈、导航打车与片区客群研判' },
+        { dimension: '实时空间洞察', scoreRef: '全城同步', evidence: '街区找点、四模式出行对比、真实出行圈与片区客群研判' },
         { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比、品牌分布、盲区机会分、三档 ROI 压力测试与回本周期测算' },
         { dimension: '多元信息融合', scoreRef: '动态更新', evidence: '精选视频、深度文章、开源动态与城市新鲜事持续汇总并联动地图' },
         { dimension: '商业价值闭环', scoreRef: '真实落库', evidence: '商家入驻、发券曝光、到店领券核销与经营数据回流完整打通' },

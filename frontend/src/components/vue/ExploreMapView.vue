@@ -303,49 +303,7 @@ function routeAdvice() {
   return `打车最快（约 ${fmtDur(f.duration)}），但晚高峰可能翻倍。`;
 }
 
-const deepLinks = ref<{ poiId: string; naviUrl: string; taxiUrl: string } | null>(null);
-const deepLinkBusy = ref(false);
 const isoBusy = ref(false);
-
-async function fetchAppDeepLinks(p: UnifiedPoi) {
-  deepLinkBusy.value = true;
-  try {
-    const [naviRes, taxiRes] = await Promise.all([
-      qianyuApi.schemaNavi(p.lng, p.lat).catch(() => null),
-      qianyuApi
-        .schemaTaxi({
-          dlon: p.lng,
-          dlat: p.lat,
-          dname: p.name,
-          slon: me.value?.lng,
-          slat: me.value?.lat,
-          sname: me.value ? '我的位置' : undefined,
-        })
-        .catch(() => null),
-    ]);
-    deepLinks.value = {
-      poiId: p.id,
-      naviUrl: naviRes?.schemaUrl || '',
-      taxiUrl: taxiRes?.schemaUrl || '',
-    };
-    if (deepLinks.value.naviUrl || deepLinks.value.taxiUrl) {
-      toast('已生成导航与打车链接');
-    } else {
-      toast('唤起链接生成失败，请稍后重试', 'warn');
-    }
-  } finally {
-    deepLinkBusy.value = false;
-  }
-}
-
-async function copyDeepLink(url: string, label: string) {
-  try {
-    await navigator.clipboard.writeText(url);
-    toast(`已复制${label}链接`);
-  } catch {
-    toast(`请手动打开：${url.slice(0, 48)}…`);
-  }
-}
 
 async function submitPoiIsochrone(p: UnifiedPoi) {
   isoBusy.value = true;
@@ -367,7 +325,6 @@ async function submitPoiIsochrone(p: UnifiedPoi) {
 
 function selectPoi(p: UnifiedPoi) {
   selectedPoi.value = p;
-  deepLinks.value = null;
   aoiInfo.value = null;
   routes.value = [];
   map?.setZoomAndCenter(16, [p.lng, p.lat]);
@@ -1328,15 +1285,6 @@ onUnmounted(() => {
             type="button"
             class="glass-pill"
             style="font-size: 11.5px; flex: 1"
-            :disabled="deepLinkBusy"
-            @click="fetchAppDeepLinks(selectedPoi)"
-          >
-            {{ deepLinkBusy ? '生成中…' : '导航 / 打车' }}
-          </button>
-          <button
-            type="button"
-            class="glass-pill"
-            style="font-size: 11.5px; flex: 1"
             :disabled="isoBusy"
             @click="submitPoiIsochrone(selectedPoi)"
           >
@@ -1349,45 +1297,6 @@ onUnmounted(() => {
             @click="emit('openProfile', { poiId: selectedPoi.id, name: selectedPoi.name, lng: selectedPoi.lng, lat: selectedPoi.lat })"
           >
             客群画像
-          </button>
-        </div>
-        <div
-          v-if="deepLinks && deepLinks.poiId === selectedPoi.id && (deepLinks.naviUrl || deepLinks.taxiUrl)"
-          style="display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,0.75)"
-        >
-          <a
-            v-if="deepLinks.naviUrl"
-            :href="deepLinks.naviUrl"
-            class="glass-tag green"
-            style="text-decoration: none; font-size: 11px"
-          >
-            唤起 App 导航
-          </a>
-          <button
-            v-if="deepLinks.naviUrl"
-            type="button"
-            class="glass-pill"
-            style="font-size: 10.5px; padding: 2px 8px"
-            @click="copyDeepLink(deepLinks.naviUrl, '导航')"
-          >
-            复制导航链
-          </button>
-          <a
-            v-if="deepLinks.taxiUrl"
-            :href="deepLinks.taxiUrl"
-            class="glass-tag blue"
-            style="text-decoration: none; font-size: 11px"
-          >
-            唤起 App 打车
-          </a>
-          <button
-            v-if="deepLinks.taxiUrl"
-            type="button"
-            class="glass-pill"
-            style="font-size: 10.5px; padding: 2px 8px"
-            @click="copyDeepLink(deepLinks.taxiUrl, '打车')"
-          >
-            复制打车链
           </button>
         </div>
         <template v-if="routes.length">

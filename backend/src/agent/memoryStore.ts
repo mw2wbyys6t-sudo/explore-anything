@@ -45,7 +45,7 @@ const BUILTIN_KB: Array<{ keywords: string[]; title: string; snippet: string }> 
   {
     keywords: ['3d', '形象', 'vrm', '语音', '少女音', '配音', '口型', '栖伴'],
     title: '3D VRM 形象与神经拟真语音',
-    snippet: '在「3D 形象」工作室可切换高精 VRM 模型、调节表情与光影，试听 5 种 Neural TTS 神经音色或上传本地 .mp3/.wav 替换；在地图中还可让 3D 栖伴沿路线行走并语音播报。',
+    snippet: '在「3D 形象」工作室可切换 3D 伴游模型、调节表情与光影，试听 5 种伴游音色或上传本地 .mp3/.wav 替换；在地图中还可让 3D 栖伴沿路线行走并语音播报。',
   },
   {
     keywords: ['下雨', '雨天', '天气', '室内', '冷'],

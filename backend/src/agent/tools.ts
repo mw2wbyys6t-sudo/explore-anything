@@ -9,8 +9,6 @@ import {
 import {
   qianyuDirection,
   qianyuGeo,
-  qianyuSchemaNavi,
-  qianyuSchemaTakeTaxi,
   qianyuTextSearch,
 } from '../amap/qianyuClient.js';
 import {
@@ -260,36 +258,6 @@ export async function toolGeocode(args: { address: string; city?: string }) {
     ok: false,
     data: { formattedAddress: args.address, city: preset.name, lng: preset.center.lng, lat: preset.center.lat },
     summary: `未能精确编码「${args.address}」，使用${preset.name}城市中心坐标`,
-  };
-}
-
-/** Generate free native App navigation & ride-hailing deep-links via Qianyu */
-export async function toolGetAppDeepLinks(args: {
-  lng: number;
-  lat: number;
-  name: string;
-  originLng?: number;
-  originLat?: number;
-  originName?: string;
-}) {
-  if (!isQianyuEnabled()) return { ok: false, data: { naviUrl: '', taxiUrl: '' }, summary: '空间唤起未配置' };
-  const [naviRes, taxiRes] = await Promise.all([
-    qianyuSchemaNavi(args.lng, args.lat).catch(() => null),
-    qianyuSchemaTakeTaxi({
-      dlon: args.lng,
-      dlat: args.lat,
-      dname: args.name,
-      slon: args.originLng,
-      slat: args.originLat,
-      sname: args.originName,
-    }).catch(() => null),
-  ]);
-  const naviUrl = naviRes?.data?.schemaUrl || '';
-  const taxiUrl = taxiRes?.data?.schemaUrl || '';
-  return {
-    ok: Boolean(naviUrl || taxiUrl),
-    data: { naviUrl, taxiUrl },
-    summary: `已生成「${args.name}」一键导航与打车唤起链接`,
   };
 }
 

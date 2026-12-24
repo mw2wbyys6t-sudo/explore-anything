@@ -434,7 +434,7 @@ async function handleSave() {
             <input
               v-model="customTestText"
               class="glass-input"
-              placeholder="输入任意台词，让 3D 角色用当前神经音色为你念出来..."
+              placeholder="输入任意台词，让 3D 角色用当前音色为你念出来..."
             />
             <button type="submit" class="glass-btn-secondary">试听台词</button>
           </form>
