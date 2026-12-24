@@ -131,7 +131,7 @@ async function handleVrmUpload(e: Event) {
   const file = input.files?.[0];
   if (!file) return;
   if (!file.name.toLowerCase().endsWith('.vrm')) {
-    statusMsg.value = '请上传 .vrm 格式的 3D 角色模型（可由 VRoid Studio 或 Blender 导出）';
+    statusMsg.value = '请上传 .vrm 格式的 3D 角色模型';
     return;
   }
   const buffer = await file.arrayBuffer();
@@ -173,7 +173,7 @@ async function handleAudioReplace(e: Event) {
 function restoreOfficialVoice() {
   clearCustomTimbreAudio(selectedTimbre.value);
   customAudioName.value = '';
-  statusMsg.value = '已恢复为高拟真 Neural 神经语音音色';
+  statusMsg.value = '已恢复默认伴游音色';
 }
 
 function speakCustomLine() {

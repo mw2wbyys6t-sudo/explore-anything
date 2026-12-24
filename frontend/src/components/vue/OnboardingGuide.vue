@@ -46,7 +46,7 @@ const GOALS: Array<{ id: UserIntentProfile['goal']; title: string; desc: string;
   { id: 'places', title: '发现身边好去处', desc: '在探索地图找周边 15 分钟能走到的好店', route: 'explore' },
   { id: 'partners', title: '找同频搭子组局', desc: '认识一起吃饭、拍照、看展或聊项目的同行人', route: 'partners' },
   { id: 'trips', title: '规划省心路线', desc: '按预算和节奏自动排出不绕路的一日/两日行程', route: 'trips' },
-  { id: 'intel', title: '打破信息差', desc: '每日自动追踪 AI 赛事、免费 API 与各行业商机', route: 'intel' },
+  { id: 'intel', title: '打破信息差', desc: '每日汇总新活动、实用工具与各行业新动向', route: 'intel' },
 ];
 
 const CITIES = ['杭州', '上海', '成都', '北京', '广州', '深圳'];

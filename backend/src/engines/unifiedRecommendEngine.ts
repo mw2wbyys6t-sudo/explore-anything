@@ -188,12 +188,12 @@ export async function runComprehensiveAnalysis(input: {
       })),
     },
     amapCapabilities: [
-      'JS API 2.0 实景底图与安全代理签名 (/_AMapService)',
-      'POI 关键字与周边生态搜索（办公/住宅/交通/竞品）',
-      'Geolocation 定位与 Geocoder 逆地理编码',
-      '步行 / 骑行 / 地铁公交 / 驾车 四模式路径规划与 ETA 测算',
-      'MarkerCluster 点聚合、HeatMap 打卡热力与 15 分钟可达圈',
-      'Weather 实况天气联动户外适宜度分析',
+      '实时街道底图与街区流畅缩放',
+      '周边办公、住宅、交通与同类业态生态分布',
+      '当前所在城市与街区片区识别',
+      '步行 / 骑行 / 地铁公交 / 驾车 四种出行耗时对比',
+      '点位聚合、打卡热度与步行可达圈参考',
+      '实况天气联动出行与选址适宜度建议',
     ],
     executiveConclusion,
   };

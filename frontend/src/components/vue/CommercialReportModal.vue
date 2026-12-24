@@ -208,9 +208,9 @@ function printReport() {
 }
 
 const CAPABILITY_ROUTES: Record<string, CityMateRoute> = {
-  实时空间引擎: 'explore',
+  实时空间洞察: 'explore',
   量化分析深度: 'explore',
-  多元场景融合: 'partners',
+  多元信息融合: 'hub',
   商业价值闭环: 'merchant',
   决策表达导出: 'discover',
 };
@@ -281,9 +281,9 @@ watch(
       <div style="display: flex; gap: 8px; flex-wrap: wrap">
         <button type="button" :class="activeTab === 'spatial' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'spatial'">空间选址与生态分析</button>
         <button type="button" :class="activeTab === 'roi' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'roi'">单店 ROI 测算器</button>
-        <button type="button" :class="activeTab === 'deep' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'deep'">深度空间洞察 (24项)</button>
+        <button type="button" :class="activeTab === 'deep' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'deep'">商圈与客群</button>
         <button type="button" :class="activeTab === 'business' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'business'">商业闭环与平台变现</button>
-        <button type="button" :class="activeTab === 'pillars' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'pillars'">核心能力全景</button>
+        <button type="button" :class="activeTab === 'pillars' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'pillars'">产品亮点</button>
       </div>
 
       <!-- Tab 1: Spatial Depth -->
@@ -462,7 +462,7 @@ watch(
         </div>
 
         <div v-if="report?.amapCapabilities?.length" class="glass-panel" style="padding: 16px">
-          <strong style="font-size: 14px; display: block; margin-bottom: 8px">空间引擎核心能力矩阵</strong>
+          <strong style="font-size: 14px; display: block; margin-bottom: 8px">空间洞察维度</strong>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px">
             <div v-for="cap in report.amapCapabilities" :key="cap" style="font-size: 12.5px; padding: 6px 10px; border-radius: 8px; background: rgba(236,253,245,0.72); color: #065f46">
               {{ cap }}
@@ -471,10 +471,10 @@ watch(
         </div>
       </template>
 
-      <!-- Tab 4: Core Capabilities -->
+      <!-- Tab 4: Highlights -->
       <template v-else-if="activeTab === 'pillars' && biz">
         <div class="glass-panel" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
-          <strong style="font-size: 15px">栖境 · 平台核心能力矩阵</strong>
+          <strong style="font-size: 15px">栖境 · 探索与决策亮点</strong>
           <div v-for="item in biz.capabilityHighlights" :key="item.dimension" style="padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.72); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
             <div style="flex: 1; min-width: 240px">
               <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 3px">

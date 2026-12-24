@@ -1255,11 +1255,11 @@ export function createV1Router(): Router {
         { name: '商家本地曝光与撮合', model: '置顶月费 + 抽佣', unit: '¥299 / 店·月 起', status: '已打通入驻→发券→领券核销→ROI 回流闭环' },
       ],
       capabilityHighlights: [
-        { dimension: '实时空间引擎', scoreRef: '24 项能力全接入', evidence: '检索/编码/四模式路线/一键导航打车/分享路线图/等时圈/围栏与网格统计/客流车流驻留与客群画像' },
-        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比、品牌矩阵、盲区雷达机会分、信息差窗口、三档 ROI 压力测试与回本周期测算' },
-        { dimension: '多元信源融合', scoreRef: '实时联网', evidence: 'B站视频 + 公众号文章 + 资讯/百科/开源/学术 + 自建倒排索引库，动态探索星网联动' },
-        { dimension: '商业价值闭环', scoreRef: '真实落库', evidence: 'B2C2B 完整链路：商家入驻→发券→首页/地图曝光→用户领券核销→ROI 与经营数据回收' },
-        { dimension: '决策表达导出', scoreRef: '一键导出', evidence: '结构化商业分析报告一键导出 Markdown / 打印 PDF，全站琉璃视觉与六城实景无缝联动' },
+        { dimension: '实时空间洞察', scoreRef: '全城同步', evidence: '街区找点、四模式出行对比、真实出行圈、导航打车与片区客群研判' },
+        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比、品牌分布、盲区机会分、三档 ROI 压力测试与回本周期测算' },
+        { dimension: '多元信息融合', scoreRef: '动态更新', evidence: '精选视频、深度文章、开源动态与城市新鲜事持续汇总并联动地图' },
+        { dimension: '商业价值闭环', scoreRef: '真实落库', evidence: '商家入驻、发券曝光、到店领券核销与经营数据回流完整打通' },
+        { dimension: '决策表达导出', scoreRef: '一键导出', evidence: '结构化商业报告一键导出 Markdown / 打印 PDF，全站视觉统一流畅' },
       ],
     });
   });

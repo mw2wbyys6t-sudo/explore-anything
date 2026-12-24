@@ -291,12 +291,13 @@ export async function getQianyuStatus(): Promise<{
   }
   const cacheKey = 'qianyu:status:probe';
   const cached = getCached<{ connected: boolean; serverName: string; serverVersion: string; toolCount: number }>(cacheKey);
+  const cleanNote = '空间数据与客群研判服务运行正常';
   if (cached) {
     return {
       enabled: true,
       ...cached,
       tools: QIANYU_CAPABILITIES,
-      note: '已接入全部 24 项空间与客群分析能力（免费唤起直连，深度大数据按需触发防误扣）',
+      note: cleanNote,
     };
   }
   try {
@@ -325,7 +326,7 @@ export async function getQianyuStatus(): Promise<{
       enabled: true,
       ...probe,
       tools: QIANYU_CAPABILITIES,
-      note: '已接入全部 24 项空间与客群分析能力（免费唤起直连，深度大数据按需触发防误扣）',
+      note: cleanNote,
     };
   } catch (err) {
     return {

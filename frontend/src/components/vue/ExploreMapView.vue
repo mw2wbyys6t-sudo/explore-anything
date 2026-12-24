@@ -329,7 +329,7 @@ async function fetchAppDeepLinks(p: UnifiedPoi) {
       taxiUrl: taxiRes?.schemaUrl || '',
     };
     if (deepLinks.value.naviUrl || deepLinks.value.taxiUrl) {
-      toast('已生成一键导航与打车唤起链接（免积分直连）');
+      toast('已生成导航与打车链接');
     } else {
       toast('唤起链接生成失败，请稍后重试', 'warn');
     }
@@ -341,7 +341,7 @@ async function fetchAppDeepLinks(p: UnifiedPoi) {
 async function copyDeepLink(url: string, label: string) {
   try {
     await navigator.clipboard.writeText(url);
-    toast(`已复制${label}唤起链接`);
+    toast(`已复制${label}链接`);
   } catch {
     toast(`请手动打开：${url.slice(0, 48)}…`);
   }
@@ -350,16 +350,16 @@ async function copyDeepLink(url: string, label: string) {
 async function submitPoiIsochrone(p: UnifiedPoi) {
   isoBusy.value = true;
   try {
-    const res = await qianyuApi.submitIsochrone({
+    await qianyuApi.submitIsochrone({
       location: `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`,
       travelTimeMinutes: 15,
       transportModeCode: 2,
       originName: p.name,
-      label: `${p.name} 15分钟步行等时圈`,
+      label: `${p.name} 15分钟步行出行圈`,
     });
-    toast(`已提交等时圈分析任务（${res.task.taskId.slice(0, 8)}…），可在「选址与 ROI 报告 → 深度空间洞察」查看进度`);
+    toast('已开始测算步行出行圈，稍后可在「选址与 ROI 报告 → 商圈与客群」查看并叠加到地图');
   } catch (err) {
-    toast(err instanceof Error ? err.message : '请先登录后发起等时圈计算', 'warn');
+    toast(err instanceof Error ? err.message : '请先登录后再测算出行圈', 'warn');
   } finally {
     isoBusy.value = false;
   }
@@ -387,14 +387,14 @@ async function locateByIp() {
     const cityName = String(d.city || '').replace(/市$/, '');
     if (cityName && CITY_CENTERS[cityName]) {
       emit('cityChange', cityName);
-      toast(`已通过 IP 定位切换至 ${cityName}`);
+      toast(`已自动切换至 ${cityName}`);
     } else if (r.isPrivateIp) {
-      toast('当前为本地/内网 IP，上线公网后将自动识别所在城市', 'warn');
+      toast('当前为本地网络环境，上线后将自动识别所在城市', 'warn');
     } else {
-      toast(cityName ? `IP 归属：${cityName}（当前预设六城暂不含该市）` : '暂未能从 IP 识别城市', 'warn');
+      toast(cityName ? `当前识别城市：${cityName}（暂不在预设六城内）` : '暂未能自动识别城市', 'warn');
     }
   } catch (err) {
-    toast(err instanceof Error ? err.message : '请先登录后使用 IP 自动定城', 'warn');
+    toast(err instanceof Error ? err.message : '请先登录后再自动定城', 'warn');
   } finally {
     ipBusy.value = false;
   }
@@ -416,12 +416,12 @@ async function locateByGeoAddress() {
     if (Number.isFinite(lng) && Number.isFinite(lat)) {
       center.value = { lng, lat };
       map?.setZoomAndCenter(16, [lng, lat]);
-      toast(`已精确定位至：${String(hit?.formattedAddress || addr)}`);
+      toast(`已定位至：${String(hit?.formattedAddress || addr)}`);
     } else {
-      toast('未找到精确地址坐标，请补充路名或门牌号', 'warn');
+      toast('未找到精确位置，请补充路名或门牌号', 'warn');
     }
   } catch (err) {
-    toast(err instanceof Error ? err.message : '请先登录后使用精确地址定位', 'warn');
+    toast(err instanceof Error ? err.message : '请先登录后再定位地址', 'warn');
   } finally {
     geoBusy.value = false;
   }
@@ -440,9 +440,9 @@ async function resolvePoiAoi(p: UnifiedPoi) {
       district: String(comp.district || p.adname || ''),
       aoiName: String(aois[0]?.name || d.aoiName || ''),
     };
-    toast(aoiInfo.value.aoiName ? `已识别商圈 AOI：${aoiInfo.value.aoiName}` : '已完成逆地理地址解析');
+    toast(aoiInfo.value.aoiName ? `所属片区：${aoiInfo.value.aoiName}` : '已更新所在片区信息');
   } catch (err) {
-    toast(err instanceof Error ? err.message : '请先登录后解析商圈 AOI', 'warn');
+    toast(err instanceof Error ? err.message : '请先登录后再查看所属片区', 'warn');
   } finally {
     aoiBusy.value = false;
   }
@@ -1227,7 +1227,7 @@ onUnmounted(() => {
               {{ me?.source === 'gps' ? '重新定位' : '用我的位置' }}
             </button>
             <button type="button" class="glass-pill" style="font-size: 11px; padding: 3px 8px" :disabled="ipBusy" @click="locateByIp">
-              {{ ipBusy ? '定位中…' : 'IP定城' }}
+              {{ ipBusy ? '识别中…' : '自动定城' }}
             </button>
           </div>
         </div>
@@ -1241,7 +1241,7 @@ onUnmounted(() => {
         v-if="isochroneOverlay"
         style="padding: 6px 10px; border-radius: 10px; background: rgba(236,253,245,0.88); font-size: 11.5px; display: flex; justify-content: space-between; align-items: center; gap: 6px"
       >
-        <span style="color: #065f46; font-weight: 600">已叠加等时圈：{{ isochroneOverlay.label }}</span>
+        <span style="color: #065f46; font-weight: 600">当前出行圈：{{ isochroneOverlay.label }}</span>
         <button type="button" class="glass-pill" style="font-size: 10.5px; padding: 2px 7px" @click="emit('clearIsochrone')">清除</button>
       </div>
       <div v-if="weather" style="font-size: 12.5px; color: var(--ink-secondary); line-height: 1.6">{{ weather.tip }}</div>
@@ -1323,7 +1323,7 @@ onUnmounted(() => {
             :disabled="isoBusy"
             @click="submitPoiIsochrone(selectedPoi)"
           >
-            {{ isoBusy ? '提交中…' : '15分钟真实等时圈' }}
+            {{ isoBusy ? '测算中…' : '15分钟出行圈' }}
           </button>
           <button
             type="button"
@@ -1332,7 +1332,7 @@ onUnmounted(() => {
             :disabled="aoiBusy"
             @click="resolvePoiAoi(selectedPoi)"
           >
-            {{ aoiBusy ? '解析中…' : '解析商圈/AOI' }}
+            {{ aoiBusy ? '查询中…' : '看看所属片区' }}
           </button>
           <button
             type="button"
@@ -1340,14 +1340,14 @@ onUnmounted(() => {
             style="font-size: 11.5px; color: #1d4ed8; font-weight: 600"
             @click="emit('openProfile', { poiId: selectedPoi.id, name: selectedPoi.name, lng: selectedPoi.lng, lat: selectedPoi.lat })"
           >
-            客群画像分析
+            到店客群画像
           </button>
         </div>
         <div
           v-if="aoiInfo && aoiInfo.poiId === selectedPoi.id"
           style="padding: 6px 9px; border-radius: 10px; background: rgba(236,253,245,0.82); font-size: 11.5px; color: #065f46"
         >
-          <strong>{{ aoiInfo.aoiName ? `商圈 AOI：${aoiInfo.aoiName}` : aoiInfo.district }}</strong>
+          <strong>{{ aoiInfo.aoiName ? `所属片区：${aoiInfo.aoiName}` : aoiInfo.district }}</strong>
           <div style="opacity: 0.85">{{ aoiInfo.formattedAddress }}</div>
         </div>
         <div

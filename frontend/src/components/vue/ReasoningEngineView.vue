@@ -447,7 +447,7 @@ const ENGINE_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
       <!-- Collapsible Search Source Selector -->
       <div v-if="showEngines" class="cm-engine-drawer">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap">
-          <strong style="font-size: 13px">多源联网引擎矩阵（可按需开关）</strong>
+          <strong style="font-size: 13px">信息来源（可自由勾选）</strong>
           <span class="cm-note-meta">含栖境自建倒排索引库，每次实时检索都会沉淀入库</span>
         </div>
         <div class="cm-engine-grid">
