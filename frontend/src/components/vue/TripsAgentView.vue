@@ -227,6 +227,7 @@ async function sharePersonalMap() {
     const title = agentResult.value?.suggestedTrip?.title || `${targetCity}探索路线`;
     const res = await qianyuApi.createPersonalMap({
       orgName: `栖境 · ${title}`,
+      city: targetCity,
       lineList: [
         {
           title,
@@ -240,10 +241,10 @@ async function sharePersonalMap() {
       ],
     });
     const d = (res.data || {}) as Record<string, unknown>;
-    const url = String(d.url ?? d.shareUrl ?? d.mapUrl ?? d.h5Url ?? '');
-    const qrUrl = String(d.qrcode ?? d.qrCodeUrl ?? '');
+    const url = String(d.url ?? d.shareUrl ?? d.mapUrl ?? d.h5Url ?? d.shortUrl ?? '');
+    const qrUrl = String(d.qrcode ?? d.qrCodeUrl ?? d.qr_url ?? '');
     sharedMapInfo.value = { url, qrUrl, raw: url ? '' : JSON.stringify(d).slice(0, 200) };
-    msg.value = url ? '已生成可分享路线地图链接！' : '已提交生成可分享路线地图';
+    msg.value = url ? '已生成可分享路线地图与二维码！' : '已提交生成可分享路线地图';
   } catch (err) {
     msg.value = err instanceof Error ? err.message : '请先登录后生成分享路线图';
   } finally {
@@ -419,13 +420,21 @@ watch(
         <div
           v-if="sharedMapInfo"
           class="glass-panel"
-          style="padding: 10px 14px; font-size: 12.5px; background: rgba(236, 253, 245, 0.85); display: flex; align-items: center; gap: 10px; flex-wrap: wrap"
+          style="padding: 10px 14px; font-size: 12.5px; background: rgba(236, 253, 245, 0.85); display: flex; align-items: center; gap: 12px; flex-wrap: wrap"
         >
-          <span class="glass-tag green">分享路线已生成</span>
-          <a v-if="sharedMapInfo.url" :href="sharedMapInfo.url" target="_blank" rel="noopener noreferrer" style="color: #047857; font-weight: 600">
-            打开分享路线图 →
-          </a>
-          <span v-else class="cm-note-meta">{{ sharedMapInfo.raw }}</span>
+          <img
+            v-if="sharedMapInfo.qrUrl"
+            :src="sharedMapInfo.qrUrl"
+            alt="分享路线二维码"
+            style="width: 68px; height: 68px; border-radius: 8px; border: 1px solid rgba(15,23,42,0.1)"
+          />
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <span class="glass-tag green">分享路线已生成</span>
+            <a v-if="sharedMapInfo.url" :href="sharedMapInfo.url" target="_blank" rel="noopener noreferrer" style="color: #047857; font-weight: 700">
+              打开分享路线图 →
+            </a>
+            <span v-else class="cm-note-meta">{{ sharedMapInfo.raw }}</span>
+          </div>
         </div>
         <div class="glass-grid-2">
           <div v-for="(s, idx) in editableStops" :key="idx" class="glass-panel" style="padding: 12px; display: flex; justify-content: space-between; align-items: center">

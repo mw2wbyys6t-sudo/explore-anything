@@ -8,14 +8,19 @@ const props = defineProps<{
   open: boolean;
   city: string;
   keyword?: string;
+  initialTab?: 'spatial' | 'roi' | 'deep' | 'business' | 'pillars';
+  focusPoi?: { poiId?: string; name?: string; lng?: number; lat?: number } | null;
 }>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'navigate', r: CityMateRoute): void;
+  (e: 'locateOnMap', loc: { city: string; placeName?: string; lng: number; lat: number }): void;
+  (e: 'drawIsochrone', payload: { label: string; geojson: Record<string, unknown>; lng?: number; lat?: number }): void;
+  (e: 'cityChange', city: string): void;
 }>();
 
-const activeTab = ref<'spatial' | 'roi' | 'deep' | 'business' | 'pillars'>('spatial');
+const activeTab = ref<'spatial' | 'roi' | 'deep' | 'business' | 'pillars'>(props.initialTab || 'spatial');
 const analysisCity = ref(props.city);
 const analysisKeyword = ref(props.keyword || '咖啡');
 const radius = ref(3000);
@@ -211,11 +216,12 @@ const CAPABILITY_ROUTES: Record<string, CityMateRoute> = {
 };
 
 watch(
-  () => [props.open, props.city, props.keyword] as const,
-  ([isOpen, nextCity, nextKw]) => {
+  () => [props.open, props.city, props.keyword, props.initialTab] as const,
+  ([isOpen, nextCity, nextKw, nextTab]) => {
     if (isOpen) {
       analysisCity.value = nextCity;
       if (nextKw) analysisKeyword.value = nextKw;
+      if (nextTab) activeTab.value = nextTab;
       void loadAll();
     }
   }
@@ -423,6 +429,10 @@ watch(
           :city="analysisCity"
           :keyword="analysisKeyword"
           :radius="radius"
+          :focus-poi="focusPoi"
+          @locate-on-map="(loc) => { emit('locateOnMap', loc); emit('close'); }"
+          @draw-isochrone="(p) => { emit('drawIsochrone', p); emit('close'); }"
+          @city-change="(c) => { analysisCity = c; emit('cityChange', c); }"
         />
       </template>
 

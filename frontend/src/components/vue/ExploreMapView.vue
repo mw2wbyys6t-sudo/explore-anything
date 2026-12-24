@@ -29,12 +29,16 @@ const props = defineProps<{
     lat?: number;
     routeStops?: Array<{ name: string; lng: number; lat: number }>;
   } | null;
+  isochroneOverlay?: { label: string; geojson: Record<string, unknown> } | null;
 }>();
 const emit = defineEmits<{
   (e: 'openActivity', id: number): void;
   (e: 'openCreateActivity'): void;
   (e: 'openVr', sceneId: string, title: string): void;
   (e: 'openReport', keyword?: string): void;
+  (e: 'openProfile', poi: { poiId: string; name: string; lng: number; lat: number }): void;
+  (e: 'cityChange', city: string): void;
+  (e: 'clearIsochrone'): void;
   (e: 'requireLogin'): void;
   (e: 'consumeFocus'): void;
 }>();
@@ -364,9 +368,146 @@ async function submitPoiIsochrone(p: UnifiedPoi) {
 function selectPoi(p: UnifiedPoi) {
   selectedPoi.value = p;
   deepLinks.value = null;
+  aoiInfo.value = null;
   routes.value = [];
   map?.setZoomAndCenter(16, [p.lng, p.lat]);
 }
+
+const aoiInfo = ref<{ poiId: string; formattedAddress: string; aoiName: string; district: string } | null>(null);
+const aoiBusy = ref(false);
+const ipBusy = ref(false);
+const geoBusy = ref(false);
+let isoPolygonOverlay: Any = null;
+
+async function locateByIp() {
+  ipBusy.value = true;
+  try {
+    const r = await qianyuApi.ipLocation();
+    const d = (r.data || {}) as Record<string, unknown>;
+    const cityName = String(d.city || '').replace(/市$/, '');
+    if (cityName && CITY_CENTERS[cityName]) {
+      emit('cityChange', cityName);
+      toast(`已通过 IP 定位切换至 ${cityName}`);
+    } else if (r.isPrivateIp) {
+      toast('当前为本地/内网 IP，上线公网后将自动识别所在城市', 'warn');
+    } else {
+      toast(cityName ? `IP 归属：${cityName}（当前预设六城暂不含该市）` : '暂未能从 IP 识别城市', 'warn');
+    }
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '请先登录后使用 IP 自动定城', 'warn');
+  } finally {
+    ipBusy.value = false;
+  }
+}
+
+async function locateByGeoAddress() {
+  const addr = searchQuery.value.trim();
+  if (!addr) return;
+  geoBusy.value = true;
+  try {
+    const r = await qianyuApi.geo(addr, props.city);
+    const d = (r.data || {}) as Record<string, unknown>;
+    const list = Array.isArray(d.geocodes) ? (d.geocodes as Array<Record<string, unknown>>) : [];
+    const hit = list[0];
+    const coord = (hit?.coordinate || {}) as { longitude?: number; latitude?: number };
+    const [lngS, latS] = String(hit?.location || '').split(',');
+    const lng = typeof coord.longitude === 'number' ? coord.longitude : Number(lngS);
+    const lat = typeof coord.latitude === 'number' ? coord.latitude : Number(latS);
+    if (Number.isFinite(lng) && Number.isFinite(lat)) {
+      center.value = { lng, lat };
+      map?.setZoomAndCenter(16, [lng, lat]);
+      toast(`已精确定位至：${String(hit?.formattedAddress || addr)}`);
+    } else {
+      toast('未找到精确地址坐标，请补充路名或门牌号', 'warn');
+    }
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '请先登录后使用精确地址定位', 'warn');
+  } finally {
+    geoBusy.value = false;
+  }
+}
+
+async function resolvePoiAoi(p: UnifiedPoi) {
+  aoiBusy.value = true;
+  try {
+    const r = await qianyuApi.regeocode({ longitude: p.lng, latitude: p.lat, withAoi: true });
+    const d = (r.data || {}) as Record<string, unknown>;
+    const comp = (d.addressComponent || d.address_component || {}) as Record<string, unknown>;
+    const aois = Array.isArray(d.aois) ? (d.aois as Array<Record<string, unknown>>) : [];
+    aoiInfo.value = {
+      poiId: p.id,
+      formattedAddress: String(d.formattedAddress || d.formatted_address || p.address || ''),
+      district: String(comp.district || p.adname || ''),
+      aoiName: String(aois[0]?.name || d.aoiName || ''),
+    };
+    toast(aoiInfo.value.aoiName ? `已识别商圈 AOI：${aoiInfo.value.aoiName}` : '已完成逆地理地址解析');
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '请先登录后解析商圈 AOI', 'warn');
+  } finally {
+    aoiBusy.value = false;
+  }
+}
+
+function extractIsoRings(geojson: Record<string, unknown> | undefined): Array<Array<[number, number]>> {
+  if (!geojson) return [];
+  const rings: Array<Array<[number, number]>> = [];
+  const pushCoords = (coords: unknown) => {
+    if (!Array.isArray(coords) || !coords.length) return;
+    if (typeof coords[0]?.[0] === 'number') {
+      rings.push(coords.map((pt: number[]) => [Number(pt[0]), Number(pt[1])] as [number, number]));
+    } else if (Array.isArray(coords[0])) {
+      pushCoords(coords[0]);
+    }
+  };
+  const gType = geojson.type;
+  if (gType === 'Polygon') pushCoords(geojson.coordinates);
+  else if (gType === 'MultiPolygon' && Array.isArray(geojson.coordinates)) {
+    for (const poly of geojson.coordinates) pushCoords(poly);
+  } else if (gType === 'Feature' && geojson.geometry && typeof geojson.geometry === 'object') {
+    rings.push(...extractIsoRings(geojson.geometry as Record<string, unknown>));
+  } else if (gType === 'FeatureCollection' && Array.isArray(geojson.features)) {
+    for (const f of geojson.features) {
+      if (f && typeof f === 'object') rings.push(...extractIsoRings(f as Record<string, unknown>));
+    }
+  }
+  return rings;
+}
+
+const isochroneRings = computed(() => extractIsoRings(props.isochroneOverlay?.geojson));
+
+function renderIsochroneOnAmap() {
+  const AMap = AMapG();
+  if (!map || !AMap) return;
+  if (isoPolygonOverlay) {
+    map.remove(isoPolygonOverlay);
+    isoPolygonOverlay = null;
+  }
+  const ring = isochroneRings.value[0];
+  if (!ring || ring.length < 3) return;
+  isoPolygonOverlay = new AMap.Polygon({
+    path: ring,
+    fillColor: '#10b981',
+    fillOpacity: 0.16,
+    strokeColor: '#059669',
+    strokeWeight: 2.5,
+  });
+  map.add(isoPolygonOverlay);
+  map.setFitView([isoPolygonOverlay]);
+}
+
+watch(
+  () => props.isochroneOverlay,
+  () => {
+    renderIsochroneOnAmap();
+    const ring = isochroneRings.value[0];
+    if (ring && ring.length >= 3) {
+      const avgLng = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+      const avgLat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+      center.value = { lng: avgLng, lat: avgLat };
+    }
+  },
+  { deep: true }
+);
 
 // ---------------- 地图渲染 ----------------
 function renderPois() {
@@ -928,6 +1069,16 @@ onUnmounted(() => {
           stroke-dasharray="6 5"
         />
 
+        <!-- 真实等时圈 GeoJSON 多边形图层 -->
+        <polygon
+          v-for="(ring, rIdx) in isochroneRings"
+          :key="'iso-' + rIdx"
+          :points="ring.map(([lng, lat]) => `${proj(lng, lat).x},${proj(lng, lat).y}`).join(' ')"
+          fill="rgba(16,185,129,0.16)"
+          stroke="#059669"
+          stroke-width="2.4"
+        />
+
         <!-- 路线折线 -->
         <polyline
           v-if="activeRoutePoints"
@@ -1071,9 +1222,14 @@ onUnmounted(() => {
         <div style="flex: 1; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.65)">
           <div class="cm-note-meta">{{ me?.source === 'gps' ? '你现在在' : '正在看' }}</div>
           <div style="font-weight: 700; font-size: 13.5px; margin-top: 2px">{{ district || city }}</div>
-          <button type="button" class="glass-pill" style="margin-top: 6px; font-size: 11.5px" @click="locateMe">
-            {{ me?.source === 'gps' ? '重新定位' : '用我的位置' }}
-          </button>
+          <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px">
+            <button type="button" class="glass-pill" style="font-size: 11px; padding: 3px 8px" @click="locateMe">
+              {{ me?.source === 'gps' ? '重新定位' : '用我的位置' }}
+            </button>
+            <button type="button" class="glass-pill" style="font-size: 11px; padding: 3px 8px" :disabled="ipBusy" @click="locateByIp">
+              {{ ipBusy ? '定位中…' : 'IP定城' }}
+            </button>
+          </div>
         </div>
         <div v-if="weather" style="flex: 1; padding: 10px 12px; border-radius: 14px; background: rgba(239,246,255,.85)">
           <div class="cm-note-meta">{{ city }} · 实况</div>
@@ -1081,11 +1237,28 @@ onUnmounted(() => {
           <div class="cm-note-meta">{{ weather.wind }} · 湿度 {{ weather.humidity }}%</div>
         </div>
       </div>
+      <div
+        v-if="isochroneOverlay"
+        style="padding: 6px 10px; border-radius: 10px; background: rgba(236,253,245,0.88); font-size: 11.5px; display: flex; justify-content: space-between; align-items: center; gap: 6px"
+      >
+        <span style="color: #065f46; font-weight: 600">已叠加等时圈：{{ isochroneOverlay.label }}</span>
+        <button type="button" class="glass-pill" style="font-size: 10.5px; padding: 2px 7px" @click="emit('clearIsochrone')">清除</button>
+      </div>
       <div v-if="weather" style="font-size: 12.5px; color: var(--ink-secondary); line-height: 1.6">{{ weather.tip }}</div>
 
       <form style="display: flex; gap: 6px" @submit.prevent="me ? searchNearby() : searchKeyword()">
-        <input v-model="searchQuery" class="glass-input" :placeholder="me ? '附近想找点什么？' : `在${city}找咖啡、书店、小吃…`" aria-label="搜索地点" />
+        <input v-model="searchQuery" class="glass-input" :placeholder="me ? '附近想找点什么或门牌地址…' : `在${city}找咖啡、书店或门牌地址…`" aria-label="搜索地点" />
         <button type="submit" class="glass-btn-primary" :disabled="loading">{{ loading ? '找…' : '找' }}</button>
+        <button
+          type="button"
+          class="glass-btn-secondary"
+          style="padding: 0 9px; font-size: 11.5px; white-space: nowrap"
+          :disabled="geoBusy"
+          title="将门牌/路名地址精确解析为经纬度"
+          @click="locateByGeoAddress"
+        >
+          {{ geoBusy ? '…' : '定位' }}
+        </button>
       </form>
       <div style="display: flex; gap: 6px; flex-wrap: wrap">
         <button
@@ -1152,6 +1325,30 @@ onUnmounted(() => {
           >
             {{ isoBusy ? '提交中…' : '15分钟真实等时圈' }}
           </button>
+          <button
+            type="button"
+            class="glass-pill"
+            style="font-size: 11.5px"
+            :disabled="aoiBusy"
+            @click="resolvePoiAoi(selectedPoi)"
+          >
+            {{ aoiBusy ? '解析中…' : '解析商圈/AOI' }}
+          </button>
+          <button
+            type="button"
+            class="glass-pill"
+            style="font-size: 11.5px; color: #1d4ed8; font-weight: 600"
+            @click="emit('openProfile', { poiId: selectedPoi.id, name: selectedPoi.name, lng: selectedPoi.lng, lat: selectedPoi.lat })"
+          >
+            客群画像分析
+          </button>
+        </div>
+        <div
+          v-if="aoiInfo && aoiInfo.poiId === selectedPoi.id"
+          style="padding: 6px 9px; border-radius: 10px; background: rgba(236,253,245,0.82); font-size: 11.5px; color: #065f46"
+        >
+          <strong>{{ aoiInfo.aoiName ? `商圈 AOI：${aoiInfo.aoiName}` : aoiInfo.district }}</strong>
+          <div style="opacity: 0.85">{{ aoiInfo.formattedAddress }}</div>
         </div>
         <div
           v-if="deepLinks && deepLinks.poiId === selectedPoi.id && (deepLinks.naviUrl || deepLinks.taxiUrl)"

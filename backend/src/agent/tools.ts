@@ -11,6 +11,7 @@ import {
   qianyuGeo,
   qianyuSchemaNavi,
   qianyuSchemaTakeTaxi,
+  qianyuTextSearch,
 } from '../amap/qianyuClient.js';
 import {
   createActivityRecord,
@@ -91,6 +92,71 @@ export async function toolSearchPlaces(args: {
           ok: true,
           data: pois.slice(0, limit),
           summary: `实景地点搜索「${args.keywords}」(${preset.name}) 返回 ${pois.length} 个真实地点`,
+        };
+      }
+    } catch {
+      // Fallback to Qianyu text_search below
+    }
+  }
+  if (isQianyuEnabled()) {
+    try {
+      const qRes = await qianyuTextSearch({
+        keywords: args.keywords,
+        city: preset.name,
+        offset: limit,
+        extensions: 'all',
+      });
+      const rawData = (qRes.data || {}) as Record<string, unknown>;
+      const listRaw = Array.isArray(rawData.pois)
+        ? rawData.pois
+        : Array.isArray((rawData.data as Record<string, unknown> | undefined)?.pois)
+          ? ((rawData.data as Record<string, unknown>).pois as unknown[])
+          : [];
+      const mapped: UnifiedPoi[] = [];
+      for (const item of listRaw) {
+        if (!item || typeof item !== 'object') continue;
+        const p = item as Record<string, unknown>;
+        const coordObj = (p.coordinate || {}) as { longitude?: number; latitude?: number };
+        const locStr = typeof p.location === 'string' ? p.location : '';
+        const [lngS, latS] = locStr.split(',');
+        const lng = typeof coordObj.longitude === 'number' ? coordObj.longitude : Number(lngS);
+        const lat = typeof coordObj.latitude === 'number' ? coordObj.latitude : Number(latS);
+        if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+        const dist = Math.round(haversineMeters(preset.center.lat, preset.center.lng, lat, lng));
+        mapped.push({
+          id: String(p.id || p.poiId || `${lng}-${lat}`),
+          name: String(p.name || '未命名地点'),
+          lng,
+          lat,
+          address: String(p.address || p.adname || ''),
+          city: String(p.cityname || preset.name).replace(/市$/, ''),
+          adname: String(p.adname || ''),
+          businessArea: String(p.businessArea || p.adname || ''),
+          type: String(p.type || ''),
+          typecode: String(p.typecode || ''),
+          domain: 'coffee_third_space',
+          domainLabel: '精选空间',
+          rating: Number(p.rating || 4.3),
+          cost: p.cost ? Number(p.cost) : null,
+          opentime: String(p.opentime || '营业时间待确认'),
+          tel: String(p.tel || ''),
+          tags: [],
+          photos: [],
+          distanceMeters: dist,
+          estimatedMinutes: Math.max(3, Math.round(dist / 75)),
+          discoveryScore: 76,
+          discoveryReason: '空间引擎实时检索',
+          noveltyLevel: 'hidden_gem',
+          isExplored: false,
+          isChain: false,
+          source: 'amap',
+        });
+      }
+      if (mapped.length > 0) {
+        return {
+          ok: true,
+          data: mapped.slice(0, limit),
+          summary: `空间引擎检索「${args.keywords}」(${preset.name}) 返回 ${mapped.length} 个真实地点`,
         };
       }
     } catch {

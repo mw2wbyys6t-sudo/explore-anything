@@ -207,6 +207,10 @@ qianyuRouter.post('/direction', async (req, res) => {
   }
 });
 
+function isPrivateIpv4(ip: string): boolean {
+  return /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|localhost$)/.test(ip);
+}
+
 qianyuRouter.post('/ip-location', async (req, res) => {
   const uid = requireUser(req, res);
   if (!uid) return;
@@ -220,8 +224,22 @@ qianyuRouter.post('/ip-location', async (req, res) => {
     res.status(400).json({ error: '请提供待定位的公网 IPv4' });
     return;
   }
+  if (isPrivateIpv4(ip)) {
+    res.json({
+      ok: true,
+      isPrivateIp: true,
+      ip,
+      data: {
+        province: '',
+        city: '',
+        adcode: '',
+        message: '当前为本地/内网 IP，可输入公网 IPv4 测试城市归属查询（如部署到公网后将自动识别访客城市）。',
+      },
+    });
+    return;
+  }
   try {
-    res.json(await qianyuIpLocation(ip, body.requestId));
+    res.json({ ...(await qianyuIpLocation(ip, body.requestId)), ip, isPrivateIp: false });
   } catch (err) {
     handleErr(res, err, 'IP 城市定位调用失败');
   }
@@ -232,6 +250,7 @@ qianyuRouter.post('/personal-map', async (req, res) => {
   if (!uid) return;
   const body = (req.body || {}) as {
     orgName?: string;
+    city?: string;
     lineList?: Array<{
       title: string;
       pointInfoList: Array<{ name: string; lon: number; lat: number; poiId: string }>;
@@ -244,10 +263,46 @@ qianyuRouter.post('/personal-map', async (req, res) => {
     return;
   }
   try {
+    // Auto-resolve demo or missing poiId via text_search so shareable maps always work seamlessly
+    const resolvedLines = await Promise.all(
+      body.lineList.slice(0, 20).map(async (line) => {
+        const pts = await Promise.all(
+          (line.pointInfoList || []).slice(0, 16).map(async (pt) => {
+            const looksSynthetic =
+              !pt.poiId || /^(hz|sh|cd|bj|gz|sz|demo|manual|stop)-/i.test(pt.poiId) || pt.poiId.length < 6;
+            if (!looksSynthetic) return pt;
+            try {
+              const s = await qianyuTextSearch({ keywords: pt.name, city: body.city, offset: 1 });
+              const raw = (s.data || {}) as Record<string, unknown>;
+              const arr = Array.isArray(raw.pois) ? (raw.pois as Array<Record<string, unknown>>) : [];
+              const hit = arr[0];
+              if (hit?.id) {
+                const coord = (hit.coordinate || {}) as { longitude?: number; latitude?: number };
+                const locStr = typeof hit.location === 'string' ? hit.location : '';
+                const [lngS, latS] = locStr.split(',');
+                const lon = typeof coord.longitude === 'number' ? coord.longitude : Number(lngS);
+                const lat = typeof coord.latitude === 'number' ? coord.latitude : Number(latS);
+                return {
+                  name: pt.name,
+                  lon: Number.isFinite(lon) ? lon : pt.lon,
+                  lat: Number.isFinite(lat) ? lat : pt.lat,
+                  poiId: String(hit.id),
+                };
+              }
+            } catch {
+              // keep original pt
+            }
+            return pt;
+          })
+        );
+        return { title: line.title, pointInfoList: pts };
+      })
+    );
+
     res.json(
       await qianyuPersonalMap({
         orgName: body.orgName.trim(),
-        lineList: body.lineList,
+        lineList: resolvedLines,
         sceneType: body.sceneType,
         requestId: body.requestId,
       })

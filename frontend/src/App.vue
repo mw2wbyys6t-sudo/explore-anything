@@ -44,7 +44,13 @@ const activeConversationId = ref<number | null>(null);
 const notificationsOpen = ref(false);
 const voiceOpen = ref(false);
 const vrState = ref<{ open: boolean; sceneId?: string; title?: string }>({ open: false });
-const reportState = ref<{ open: boolean; keyword?: string }>({ open: false });
+const reportState = ref<{
+  open: boolean;
+  keyword?: string;
+  tab?: 'spatial' | 'roi' | 'deep' | 'business' | 'pillars';
+  focusPoi?: { poiId?: string; name?: string; lng?: number; lat?: number } | null;
+}>({ open: false });
+const isochroneOverlay = ref<{ label: string; geojson: Record<string, unknown> } | null>(null);
 const toast = ref('');
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -52,8 +58,12 @@ function openVrScene(sceneId?: string, title?: string) {
   vrState.value = { open: true, sceneId, title };
 }
 
-function openCommercialReport(keyword?: string) {
-  reportState.value = { open: true, keyword };
+function openCommercialReport(
+  keyword?: string,
+  tab?: 'spatial' | 'roi' | 'deep' | 'business' | 'pillars',
+  focusPoi?: { poiId?: string; name?: string; lng?: number; lat?: number } | null
+) {
+  reportState.value = { open: true, keyword, tab: tab || 'spatial', focusPoi: focusPoi || null };
 }
 
 function notify(msg: string) {
@@ -187,11 +197,15 @@ async function handleLogout() {
       :config="config"
       :avatar-config="fullUser?.avatarConfig"
       :focus-target="mapFocus"
+      :isochrone-overlay="isochroneOverlay"
       @consume-focus="mapFocus = null"
+      @clear-isochrone="isochroneOverlay = null"
+      @city-change="(c) => (city = c)"
       @open-activity="(id) => (activityModalId = id)"
       @open-create-activity="createOpen = true"
       @open-vr="(sid, t) => openVrScene(sid, t)"
       @open-report="(kw) => openCommercialReport(kw)"
+      @open-profile="(poi) => openCommercialReport(poi.name, 'deep', poi)"
       @require-login="() => { viewStage = 'login'; }"
     />
 
@@ -324,8 +338,26 @@ async function handleLogout() {
       :open="reportState.open"
       :city="city"
       :keyword="reportState.keyword"
+      :initial-tab="reportState.tab"
+      :focus-poi="reportState.focusPoi"
       @close="reportState.open = false"
       @navigate="(r) => (route = r)"
+      @city-change="(c) => (city = c)"
+      @locate-on-map="
+        (loc) => {
+          city = loc.city;
+          mapFocus = loc;
+          route = 'explore';
+          notify(`已在地图定位：${loc.placeName || loc.city}`);
+        }
+      "
+      @draw-isochrone="
+        (p) => {
+          isochroneOverlay = { label: p.label, geojson: p.geojson };
+          route = 'explore';
+          notify(`已在地图绘制等时圈：${p.label}`);
+        }
+      "
     />
 
     <VoiceCompanionModal
