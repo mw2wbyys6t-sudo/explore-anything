@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { v1Api } from '../../api/v1';
+import { qianyuApi, v1Api } from '../../api/v1';
 import type { ActivityRecord, AvatarConfig, MomentPostRecord, PublicMapUser, RuntimeConfigInfo, UnifiedPoi } from '../../types';
 import { shortName, toast } from '../../utils/human';
 import { getSavedTimbre, speakText, stopSpeaking } from '../../utils/voiceEngine';
@@ -299,8 +299,71 @@ function routeAdvice() {
   return `打车最快（约 ${fmtDur(f.duration)}），但晚高峰可能翻倍。`;
 }
 
+const deepLinks = ref<{ poiId: string; naviUrl: string; taxiUrl: string } | null>(null);
+const deepLinkBusy = ref(false);
+const isoBusy = ref(false);
+
+async function fetchAppDeepLinks(p: UnifiedPoi) {
+  deepLinkBusy.value = true;
+  try {
+    const [naviRes, taxiRes] = await Promise.all([
+      qianyuApi.schemaNavi(p.lng, p.lat).catch(() => null),
+      qianyuApi
+        .schemaTaxi({
+          dlon: p.lng,
+          dlat: p.lat,
+          dname: p.name,
+          slon: me.value?.lng,
+          slat: me.value?.lat,
+          sname: me.value ? '我的位置' : undefined,
+        })
+        .catch(() => null),
+    ]);
+    deepLinks.value = {
+      poiId: p.id,
+      naviUrl: naviRes?.schemaUrl || '',
+      taxiUrl: taxiRes?.schemaUrl || '',
+    };
+    if (deepLinks.value.naviUrl || deepLinks.value.taxiUrl) {
+      toast('已生成一键导航与打车唤起链接（免积分直连）');
+    } else {
+      toast('唤起链接生成失败，请稍后重试', 'warn');
+    }
+  } finally {
+    deepLinkBusy.value = false;
+  }
+}
+
+async function copyDeepLink(url: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(url);
+    toast(`已复制${label}唤起链接`);
+  } catch {
+    toast(`请手动打开：${url.slice(0, 48)}…`);
+  }
+}
+
+async function submitPoiIsochrone(p: UnifiedPoi) {
+  isoBusy.value = true;
+  try {
+    const res = await qianyuApi.submitIsochrone({
+      location: `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`,
+      travelTimeMinutes: 15,
+      transportModeCode: 2,
+      originName: p.name,
+      label: `${p.name} 15分钟步行等时圈`,
+    });
+    toast(`已提交等时圈分析任务（${res.task.taskId.slice(0, 8)}…），可在「选址与 ROI 报告 → 深度空间洞察」查看进度`);
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '请先登录后发起等时圈计算', 'warn');
+  } finally {
+    isoBusy.value = false;
+  }
+}
+
 function selectPoi(p: UnifiedPoi) {
   selectedPoi.value = p;
+  deepLinks.value = null;
   routes.value = [];
   map?.setZoomAndCenter(16, [p.lng, p.lat]);
 }
@@ -1068,6 +1131,65 @@ onUnmounted(() => {
             @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', selectedPoi.name)"
           >
             VR 实景先看
+          </button>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <button
+            type="button"
+            class="glass-pill"
+            style="font-size: 11.5px"
+            :disabled="deepLinkBusy"
+            @click="fetchAppDeepLinks(selectedPoi)"
+          >
+            {{ deepLinkBusy ? '生成中…' : '一键导航 / 打车' }}
+          </button>
+          <button
+            type="button"
+            class="glass-pill"
+            style="font-size: 11.5px"
+            :disabled="isoBusy"
+            @click="submitPoiIsochrone(selectedPoi)"
+          >
+            {{ isoBusy ? '提交中…' : '15分钟真实等时圈' }}
+          </button>
+        </div>
+        <div
+          v-if="deepLinks && deepLinks.poiId === selectedPoi.id && (deepLinks.naviUrl || deepLinks.taxiUrl)"
+          style="display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,0.75)"
+        >
+          <a
+            v-if="deepLinks.naviUrl"
+            :href="deepLinks.naviUrl"
+            class="glass-tag green"
+            style="text-decoration: none; font-size: 11px"
+          >
+            唤起 App 导航
+          </a>
+          <button
+            v-if="deepLinks.naviUrl"
+            type="button"
+            class="glass-pill"
+            style="font-size: 10.5px; padding: 2px 8px"
+            @click="copyDeepLink(deepLinks.naviUrl, '导航')"
+          >
+            复制导航链
+          </button>
+          <a
+            v-if="deepLinks.taxiUrl"
+            :href="deepLinks.taxiUrl"
+            class="glass-tag blue"
+            style="text-decoration: none; font-size: 11px"
+          >
+            唤起 App 打车
+          </a>
+          <button
+            v-if="deepLinks.taxiUrl"
+            type="button"
+            class="glass-pill"
+            style="font-size: 10.5px; padding: 2px 8px"
+            @click="copyDeepLink(deepLinks.taxiUrl, '打车')"
+          >
+            复制打车链
           </button>
         </div>
         <template v-if="routes.length">

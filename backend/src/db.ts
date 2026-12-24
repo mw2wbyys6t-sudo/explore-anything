@@ -96,6 +96,21 @@ export function initDatabase(dbPath = process.env.EXPLORE_DB_PATH || defaultDbPa
       markdown TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS qianyu_tasks (
+      task_id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL DEFAULT 0,
+      task_type TEXT NOT NULL DEFAULT '',
+      tool_name TEXT NOT NULL,
+      request_id TEXT NOT NULL DEFAULT '',
+      label TEXT NOT NULL DEFAULT '',
+      params_json TEXT NOT NULL,
+      status_code INTEGER NOT NULL DEFAULT 0,
+      status_name TEXT NOT NULL DEFAULT '排队中',
+      result_json TEXT,
+      error_msg TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   migrateLegacySchemaIfNeeded(db);
@@ -614,3 +629,145 @@ export function saveCommercialReport(
     createdAt: now,
   };
 }
+
+export interface QianyuTaskRecord {
+  taskId: string;
+  userId: number;
+  taskType: string;
+  toolName: string;
+  requestId: string;
+  label: string;
+  params: Record<string, unknown>;
+  statusCode: number;
+  statusName: string;
+  result: unknown;
+  errorMsg: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function mapQianyuTaskRow(row: Record<string, unknown>): QianyuTaskRecord {
+  let params: Record<string, unknown> = {};
+  let result: unknown = null;
+  try {
+    params = JSON.parse(String(row.params_json || '{}')) as Record<string, unknown>;
+  } catch {
+    params = {};
+  }
+  if (row.result_json) {
+    try {
+      result = JSON.parse(String(row.result_json));
+    } catch {
+      result = String(row.result_json);
+    }
+  }
+  return {
+    taskId: String(row.task_id || ''),
+    userId: Number(row.user_id || 0),
+    taskType: String(row.task_type || ''),
+    toolName: String(row.tool_name || ''),
+    requestId: String(row.request_id || ''),
+    label: String(row.label || ''),
+    params,
+    statusCode: Number(row.status_code ?? 0),
+    statusName: String(row.status_name || '排队中'),
+    result,
+    errorMsg: String(row.error_msg || ''),
+    createdAt: String(row.created_at || ''),
+    updatedAt: String(row.updated_at || ''),
+  };
+}
+
+export function upsertQianyuTask(input: {
+  taskId: string;
+  userId: number;
+  taskType: string;
+  toolName: string;
+  requestId: string;
+  label: string;
+  params: Record<string, unknown>;
+  statusCode: number;
+  statusName: string;
+  result: unknown;
+  errorMsg?: string;
+}): QianyuTaskRecord {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO qianyu_tasks (
+      task_id, user_id, task_type, tool_name, request_id, label,
+      params_json, status_code, status_name, result_json, error_msg, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(task_id) DO UPDATE SET
+      task_type = excluded.task_type,
+      status_code = excluded.status_code,
+      status_name = excluded.status_name,
+      result_json = COALESCE(excluded.result_json, qianyu_tasks.result_json),
+      error_msg = excluded.error_msg,
+      updated_at = excluded.updated_at
+  `).run(
+    input.taskId,
+    input.userId,
+    input.taskType,
+    input.toolName,
+    input.requestId,
+    input.label,
+    JSON.stringify(input.params),
+    input.statusCode,
+    input.statusName,
+    input.result !== null && input.result !== undefined ? JSON.stringify(input.result) : null,
+    input.errorMsg || '',
+    now,
+    now
+  );
+  return getQianyuTask(input.taskId)!;
+}
+
+export function getQianyuTask(taskId: string): QianyuTaskRecord | null {
+  const db = getDb();
+  const row = db.prepare('SELECT * FROM qianyu_tasks WHERE task_id = ?').get(taskId) as
+    | Record<string, unknown>
+    | undefined;
+  return row ? mapQianyuTaskRow(row) : null;
+}
+
+export function updateQianyuTask(
+  taskId: string,
+  patch: { statusCode?: number; statusName?: string; result?: unknown; errorMsg?: string }
+): QianyuTaskRecord | null {
+  const existing = getQianyuTask(taskId);
+  if (!existing) return null;
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(`
+    UPDATE qianyu_tasks
+    SET status_code = ?, status_name = ?, result_json = ?, error_msg = ?, updated_at = ?
+    WHERE task_id = ?
+  `).run(
+    patch.statusCode ?? existing.statusCode,
+    patch.statusName ?? existing.statusName,
+    patch.result !== undefined && patch.result !== null
+      ? JSON.stringify(patch.result)
+      : existing.result !== null && existing.result !== undefined
+        ? JSON.stringify(existing.result)
+        : null,
+    patch.errorMsg ?? existing.errorMsg,
+    now,
+    taskId
+  );
+  return getQianyuTask(taskId);
+}
+
+export function listQianyuTasks(userId?: number, limit = 30): QianyuTaskRecord[] {
+  const db = getDb();
+  const rows =
+    typeof userId === 'number'
+      ? (db
+          .prepare('SELECT * FROM qianyu_tasks WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?')
+          .all(userId, limit) as Array<Record<string, unknown>>)
+      : (db
+          .prepare('SELECT * FROM qianyu_tasks ORDER BY updated_at DESC LIMIT ?')
+          .all(limit) as Array<Record<string, unknown>>);
+  return rows.map(mapQianyuTaskRow);
+}
+

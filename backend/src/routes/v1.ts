@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
-import { UPLOADS_DIR, getConfig, isDeepSeekEnabled } from '../config.js';
+import { UPLOADS_DIR, getConfig, isDeepSeekEnabled, isQianyuEnabled } from '../config.js';
+import { qianyuRouter } from './qianyu.js';
 import {
   deleteReasoningHistory,
   getReasoningHistoryById,
@@ -1219,6 +1220,7 @@ export function createV1Router(): Router {
     const chatCount = safeCount('SELECT COUNT(*) AS c FROM city_chat_messages');
     const reasoningCount = safeCount('SELECT COUNT(*) AS c FROM reasoning_history');
     const webIndexCount = safeCount('SELECT COUNT(*) AS c FROM web_knowledge_index');
+    const qianyuTaskCount = safeCount('SELECT COUNT(*) AS c FROM qianyu_tasks');
     const estExposure = activityCount * 420 + postCount * 180 + couponClaimed * 65 + merchantCount * 680;
     const estGmv = signupCount * 68 + couponClaimed * 52;
     const estServiceRev = Math.round(merchantCount * 299 + estGmv * 0.06 + userCount * 9.9 * 0.15);
@@ -1239,19 +1241,22 @@ export function createV1Router(): Router {
         chatCount,
         reasoningCount,
         webIndexCount,
+        qianyuTaskCount,
+        qianyuEnabled: isQianyuEnabled(),
+        qianyuToolCount: 24,
         estimatedExposure: estExposure,
         estimatedGmv: estGmv,
         estimatedMonthlyRevenue: estServiceRev,
       },
       monetizationStreams: [
         { name: '单次信息差轻简报', model: '按次交付', unit: '¥19 / 次', status: '实时联网 + 空间盲区速览（支持 Markdown 导出）' },
-        { name: '深度商业选址与 ROI 报告', model: 'B 端轻量 SaaS', unit: '¥49 / 份', status: '含生态配比 + 三档压力测试 + B站/公众号舆情' },
+        { name: '深度商业选址与 ROI 报告', model: 'B 端轻量 SaaS', unit: '¥49 / 份', status: '含围栏/网格统计 + 等时圈 + 客群画像 + B站/公众号舆情' },
         { name: 'OPC 探索者会员包', model: '订阅制 SaaS', unit: '¥99 / 月', status: '无限次灵枢推演、历史档案与多城监控' },
         { name: '商家本地曝光与撮合', model: '置顶月费 + 抽佣', unit: '¥299 / 店·月 起', status: '已打通入驻→发券→领券核销→ROI 回流闭环' },
       ],
       capabilityHighlights: [
-        { dimension: '实时空间引擎', scoreRef: '全能力接入', evidence: '矢量地图渲染、安全代理、实景 POI 检索、四模式出行 ETA、聚类热力与步行圈、实况天气' },
-        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比、盲区雷达机会分、信息差窗口、三档 ROI 压力测试与回本周期测算' },
+        { dimension: '实时空间引擎', scoreRef: '24 项能力全接入', evidence: '检索/编码/四模式路线/一键导航打车/分享路线图/等时圈/围栏与网格统计/客流车流驻留与客群画像' },
+        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比、品牌矩阵、盲区雷达机会分、信息差窗口、三档 ROI 压力测试与回本周期测算' },
         { dimension: '多元信源融合', scoreRef: '实时联网', evidence: 'B站视频 + 公众号文章 + 资讯/百科/开源/学术 + 自建倒排索引库，动态探索星网联动' },
         { dimension: '商业价值闭环', scoreRef: '真实落库', evidence: 'B2C2B 完整链路：商家入驻→发券→首页/地图曝光→用户领券核销→ROI 与经营数据回收' },
         { dimension: '决策表达导出', scoreRef: '一键导出', evidence: '结构化商业分析报告一键导出 Markdown / 打印 PDF，全站琉璃视觉与六城实景无缝联动' },
@@ -1877,6 +1882,8 @@ export function createV1Router(): Router {
     }
     res.json({ deleted: true });
   });
+
+  router.use('/qianyu', qianyuRouter);
 
   return router;
 }

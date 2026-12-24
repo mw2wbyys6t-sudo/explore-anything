@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { v1Api } from '../../api/v1';
+import { qianyuApi, v1Api } from '../../api/v1';
 import type { AgentChatResponse, TripRecord, TripStopRecord } from '../../types';
 import { userIntent } from '../../utils/human';
 import {
@@ -210,6 +210,47 @@ async function saveTrip() {
   }
 }
 
+const shareBusy = ref(false);
+const sharedMapInfo = ref<{ url?: string; qrUrl?: string; raw?: string } | null>(null);
+
+async function sharePersonalMap() {
+  if (!editableStops.value.length || shareBusy.value) return;
+  shareBusy.value = true;
+  msg.value = '';
+  try {
+    const stops = editableStops.value.slice(0, 16).filter((s) => s.poiId && s.lng && s.lat);
+    if (!stops.length) {
+      msg.value = '当前站点缺少有效点位编码，请先重新生成实景路线';
+      return;
+    }
+    const targetCity = agentResult.value?.suggestedTrip?.city || props.city;
+    const title = agentResult.value?.suggestedTrip?.title || `${targetCity}探索路线`;
+    const res = await qianyuApi.createPersonalMap({
+      orgName: `栖境 · ${title}`,
+      lineList: [
+        {
+          title,
+          pointInfoList: stops.map((s) => ({
+            name: s.name,
+            lon: s.lng,
+            lat: s.lat,
+            poiId: s.poiId,
+          })),
+        },
+      ],
+    });
+    const d = (res.data || {}) as Record<string, unknown>;
+    const url = String(d.url ?? d.shareUrl ?? d.mapUrl ?? d.h5Url ?? '');
+    const qrUrl = String(d.qrcode ?? d.qrCodeUrl ?? '');
+    sharedMapInfo.value = { url, qrUrl, raw: url ? '' : JSON.stringify(d).slice(0, 200) };
+    msg.value = url ? '已生成可分享路线地图链接！' : '已提交生成可分享路线地图';
+  } catch (err) {
+    msg.value = err instanceof Error ? err.message : '请先登录后生成分享路线图';
+  } finally {
+    shareBusy.value = false;
+  }
+}
+
 onUnmounted(() => {
   stopRec?.();
   stopSpeaking();
@@ -364,8 +405,27 @@ watch(
             >
               在地图上串联路线 · 栖伴带路
             </button>
+            <button
+              type="button"
+              class="glass-btn-secondary"
+              :disabled="shareBusy"
+              @click="sharePersonalMap"
+            >
+              {{ shareBusy ? '生成中…' : '生成分享路线图' }}
+            </button>
             <button type="button" class="glass-btn-primary" @click="saveTrip">确认保存为我的行程</button>
           </div>
+        </div>
+        <div
+          v-if="sharedMapInfo"
+          class="glass-panel"
+          style="padding: 10px 14px; font-size: 12.5px; background: rgba(236, 253, 245, 0.85); display: flex; align-items: center; gap: 10px; flex-wrap: wrap"
+        >
+          <span class="glass-tag green">分享路线已生成</span>
+          <a v-if="sharedMapInfo.url" :href="sharedMapInfo.url" target="_blank" rel="noopener noreferrer" style="color: #047857; font-weight: 600">
+            打开分享路线图 →
+          </a>
+          <span v-else class="cm-note-meta">{{ sharedMapInfo.raw }}</span>
         </div>
         <div class="glass-grid-2">
           <div v-for="(s, idx) in editableStops" :key="idx" class="glass-panel" style="padding: 12px; display: flex; justify-content: space-between; align-items: center">

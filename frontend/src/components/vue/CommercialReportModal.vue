@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { v1Api, type WebSearchResultItem } from '../../api/v1';
 import type { CityMateRoute } from './CityMateHeader.vue';
+import QianyuDeepPanel from './QianyuDeepPanel.vue';
 
 const props = defineProps<{
   open: boolean;
@@ -14,7 +15,7 @@ const emit = defineEmits<{
   (e: 'navigate', r: CityMateRoute): void;
 }>();
 
-const activeTab = ref<'spatial' | 'roi' | 'business' | 'pillars'>('spatial');
+const activeTab = ref<'spatial' | 'roi' | 'deep' | 'business' | 'pillars'>('spatial');
 const analysisCity = ref(props.city);
 const analysisKeyword = ref(props.keyword || '咖啡');
 const radius = ref(3000);
@@ -274,6 +275,7 @@ watch(
       <div style="display: flex; gap: 8px; flex-wrap: wrap">
         <button type="button" :class="activeTab === 'spatial' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'spatial'">空间选址与生态分析</button>
         <button type="button" :class="activeTab === 'roi' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'roi'">单店 ROI 测算器</button>
+        <button type="button" :class="activeTab === 'deep' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'deep'">深度空间洞察 (24项)</button>
         <button type="button" :class="activeTab === 'business' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'business'">商业闭环与平台变现</button>
         <button type="button" :class="activeTab === 'pillars' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'pillars'">核心能力全景</button>
       </div>
@@ -413,6 +415,15 @@ watch(
             </tbody>
           </table>
         </div>
+      </template>
+
+      <!-- Tab: Full 24-Capability Spatial & Crowd Intelligence Workbench -->
+      <template v-else-if="activeTab === 'deep'">
+        <QianyuDeepPanel
+          :city="analysisCity"
+          :keyword="analysisKeyword"
+          :radius="radius"
+        />
       </template>
 
       <!-- Tab 3: Honest Metrics & Product Pricing Tiers -->

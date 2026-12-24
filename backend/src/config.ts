@@ -22,6 +22,9 @@ export interface RuntimeConfig {
   tavilyApiKey: string;
   serperApiKey: string;
   bochaApiKey: string;
+  qianyuApiKey: string;
+  qianyuMcpUrl: string;
+  qianyuRestBase: string;
 }
 
 const state: RuntimeConfig = {
@@ -39,6 +42,9 @@ const state: RuntimeConfig = {
   tavilyApiKey: (process.env.TAVILY_API_KEY || '').trim(),
   serperApiKey: (process.env.SERPER_API_KEY || '').trim(),
   bochaApiKey: (process.env.BOCHA_API_KEY || '').trim(),
+  qianyuApiKey: (process.env.QIANYU_API_KEY || process.env.AMAP_WEB_KEY || '').trim(),
+  qianyuMcpUrl: (process.env.QIANYU_MCP_URL || 'https://aicloud.amap.com/rest/api/qianyu/mcp').trim(),
+  qianyuRestBase: (process.env.QIANYU_REST_BASE || 'https://aicloud.amap.com/rest/api/qianyu').trim(),
 };
 
 export function getConfig(): RuntimeConfig {
@@ -46,7 +52,10 @@ export function getConfig(): RuntimeConfig {
 }
 
 export function updateRuntimeConfig(partial: Partial<Omit<RuntimeConfig, 'port'>>): RuntimeConfig {
-  if (typeof partial.amapWebKey === 'string') state.amapWebKey = partial.amapWebKey.trim();
+  if (typeof partial.amapWebKey === 'string') {
+    state.amapWebKey = partial.amapWebKey.trim();
+    if (!state.qianyuApiKey) state.qianyuApiKey = state.amapWebKey;
+  }
   if (typeof partial.amapJsKey === 'string') state.amapJsKey = partial.amapJsKey.trim();
   if (typeof partial.amapJsSecret === 'string') state.amapJsSecret = partial.amapJsSecret.trim();
   if (typeof partial.llmApiKey === 'string') state.llmApiKey = partial.llmApiKey.trim();
@@ -69,11 +78,22 @@ export function updateRuntimeConfig(partial: Partial<Omit<RuntimeConfig, 'port'>
   if (typeof partial.tavilyApiKey === 'string') state.tavilyApiKey = partial.tavilyApiKey.trim();
   if (typeof partial.serperApiKey === 'string') state.serperApiKey = partial.serperApiKey.trim();
   if (typeof partial.bochaApiKey === 'string') state.bochaApiKey = partial.bochaApiKey.trim();
+  if (typeof partial.qianyuApiKey === 'string') state.qianyuApiKey = partial.qianyuApiKey.trim();
+  if (typeof partial.qianyuMcpUrl === 'string' && partial.qianyuMcpUrl.trim()) {
+    state.qianyuMcpUrl = partial.qianyuMcpUrl.trim();
+  }
+  if (typeof partial.qianyuRestBase === 'string' && partial.qianyuRestBase.trim()) {
+    state.qianyuRestBase = partial.qianyuRestBase.trim();
+  }
   return getConfig();
 }
 
 export function isAmapLiveEnabled(): boolean {
   return state.amapWebKey.length > 0;
+}
+
+export function isQianyuEnabled(): boolean {
+  return (state.qianyuApiKey || state.amapWebKey).length > 0;
 }
 
 export function isLlmEnabled(): boolean {

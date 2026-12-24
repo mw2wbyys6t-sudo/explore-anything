@@ -282,6 +282,9 @@ export const v1Api = {
         chatCount: number;
         reasoningCount?: number;
         webIndexCount?: number;
+        qianyuTaskCount?: number;
+        qianyuEnabled?: boolean;
+        qianyuToolCount?: number;
         estimatedExposure: number;
         estimatedGmv: number;
         estimatedMonthlyRevenue: number;
@@ -793,3 +796,179 @@ export interface ReasoningExploreResult {
     extractedKeywords: string[];
   };
 }
+
+export interface QianyuCapabilityMeta {
+  name: string;
+  label: string;
+  category: 'foundation' | 'spatial_stats' | 'async_bigdata' | 'task_control';
+  billing: 'free' | 'credits';
+  description: string;
+}
+
+export interface QianyuTaskRecord {
+  taskId: string;
+  taskType: string;
+  toolName: string;
+  requestId: string;
+  label: string;
+  params: Record<string, unknown>;
+  statusCode: number;
+  statusName: string;
+  result: unknown;
+  errorMsg: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const qianyuApi = {
+  getStatus: () =>
+    v1Fetch<{
+      enabled: boolean;
+      connected: boolean;
+      serverName: string;
+      serverVersion: string;
+      toolCount: number;
+      tools: QianyuCapabilityMeta[];
+      note: string;
+    }>('/api/v1/qianyu/status'),
+
+  // Free App deep-links
+  schemaNavi: (lon: number, lat: number) =>
+    v1Fetch<{ ok: boolean; schemaUrl: string; cached?: boolean }>('/api/v1/qianyu/schema-navi', {
+      method: 'POST',
+      body: JSON.stringify({ lon, lat }),
+    }),
+  schemaTaxi: (payload: { dlon: number; dlat: number; dname: string; slon?: number; slat?: number; sname?: string }) =>
+    v1Fetch<{ ok: boolean; schemaUrl: string; cached?: boolean }>('/api/v1/qianyu/schema-taxi', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Foundation LBS
+  geo: (address: string, city?: string) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/geo', {
+      method: 'POST',
+      body: JSON.stringify({ address, city }),
+    }),
+  regeocode: (payload: { longitude?: number; latitude?: number; locations?: Array<{ longitude: number; latitude: number }>; withAoi?: boolean }) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/regeocode', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  search: (payload: { keywords?: string; city?: string; queries?: Array<{ keywords: string; city?: string }>; cityLimit?: boolean; extensions?: 'base' | 'all' }) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/search', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  direction: (payload: { mode: 'walking' | 'driving' | 'transit' | 'bicycling'; origin: string; destination: string; city?: string; cityd?: string }) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/direction', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  ipLocation: (ip?: string) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/ip-location', {
+      method: 'POST',
+      body: JSON.stringify({ ip }),
+    }),
+  createPersonalMap: (payload: {
+    orgName: string;
+    lineList: Array<{ title: string; pointInfoList: Array<{ name: string; lon: number; lat: number; poiId: string }> }>;
+    sceneType?: number;
+  }) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/personal-map', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Sync spatial & brand analytics
+  searchBrands: (brandNames: string) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/brands/search', {
+      method: 'POST',
+      body: JSON.stringify({ brandNames }),
+    }),
+  poiCategoryStats: (payload: { area: Record<string, unknown>; categoryIds?: string; nameKeywords?: string }) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/stats/poi-category', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  poiBrandStats: (payload: { area: Record<string, unknown>; brandCodes: string }) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/stats/poi-brand', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  gridPoiCategoryStats: (payload: { area: Record<string, unknown>; categoryIds?: string; nameKeywords?: string; gridSize?: 100 | 500 }) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/stats/grid-category', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  gridPoiBrandStats: (payload: { area: Record<string, unknown>; brandCodes: string; gridSize?: 100 | 500 }) =>
+    v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/stats/grid-brand', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Async big-data submitters
+  submitIsochrone: (payload: {
+    location: string;
+    travelTimeMinutes: number;
+    transportModeCode?: 1 | 2 | 3 | 4 | 5 | 6;
+    originName?: string;
+    label?: string;
+  }) =>
+    v1Fetch<{ task: QianyuTaskRecord; raw: Record<string, unknown> }>('/api/v1/qianyu/async/isochrone', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitAreaSelect: (payload: { busLines: Array<{ citycode: string; keyName: string; bufferRadius?: number }>; label?: string }) =>
+    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/area-select', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitGridTraffic: (payload: { area: Record<string, unknown>; startTime: string; endTime: string; label?: string }) =>
+    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/grid-traffic', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitRoadTraffic: (payload: { area: Record<string, unknown>; startTime: string; endTime: string; label?: string }) =>
+    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/road-traffic', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitStayStats: (payload: { poiId: string; startTime: string; endTime: string; hourly?: boolean; includeProfile?: boolean; label?: string }) =>
+    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/stay-stats', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitCrowdSetCount: (payload: { query: Record<string, unknown>; label?: string }) =>
+    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/crowd-set-count', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitSingleProfile: (payload: { area: Record<string, unknown>; startTime: string; endTime: string; label?: string }) =>
+    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/profile/single', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitAggregateProfile: (payload: { locations: Array<Record<string, unknown>>; startTime: string; endTime: string; label?: string }) =>
+    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/profile/aggregate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitBatchProfile: (payload: { ranges: Array<{ label: string; area: Record<string, unknown> }>; startTime: string; endTime: string; label?: string }) =>
+    v1Fetch<{ task: QianyuTaskRecord }>('/api/v1/qianyu/async/profile/batch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Task tracking (free)
+  listTasks: () => v1Fetch<{ tasks: QianyuTaskRecord[] }>('/api/v1/qianyu/tasks'),
+  refreshTask: (taskId: string, taskType?: string) =>
+    v1Fetch<{ task: QianyuTaskRecord | null; status: Record<string, unknown>; result: unknown }>(
+      `/api/v1/qianyu/tasks/${encodeURIComponent(taskId)}${taskType ? `?taskType=${encodeURIComponent(taskType)}` : ''}`
+    ),
+  getTaskResult: (taskId: string, taskType?: string) =>
+    v1Fetch<{ ok: boolean; taskId: string; result: unknown }>(
+      `/api/v1/qianyu/tasks/${encodeURIComponent(taskId)}/result${taskType ? `?taskType=${encodeURIComponent(taskType)}` : ''}`
+    ),
+};
+

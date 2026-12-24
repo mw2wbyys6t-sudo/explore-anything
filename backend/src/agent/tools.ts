@@ -7,13 +7,19 @@ import {
   searchAmapText,
 } from '../amap/client.js';
 import {
+  qianyuDirection,
+  qianyuGeo,
+  qianyuSchemaNavi,
+  qianyuSchemaTakeTaxi,
+} from '../amap/qianyuClient.js';
+import {
   createActivityRecord,
   createTripRecord,
   joinActivityRecord,
   listActivities,
   recommendPartners,
 } from '../citymateDb.js';
-import { isAmapLiveEnabled } from '../config.js';
+import { isAmapLiveEnabled, isQianyuEnabled } from '../config.js';
 import { DEMO_POIS, type DemoPoiSeed } from '../data/demoCities.js';
 import { CITY_PRESETS, DOMAINS } from '../data/domains.js';
 import type { ActivityCategory, TripStopRecord, UnifiedPoi } from '../types.js';
@@ -156,7 +162,31 @@ export async function toolGeocode(args: { address: string; city?: string }) {
         };
       }
     } catch {
-      // fallback
+      // fallback to Qianyu
+    }
+  }
+  if (isQianyuEnabled()) {
+    try {
+      const qRes = await qianyuGeo(args.address, args.city);
+      const list = (qRes.data?.geocodes || []) as Array<Record<string, unknown>>;
+      const first = list[0];
+      const coord = (first?.coordinate || {}) as { longitude?: number; latitude?: number };
+      if (typeof coord.longitude === 'number' && typeof coord.latitude === 'number') {
+        return {
+          ok: true,
+          data: {
+            formattedAddress: String(first?.formattedAddress || args.address),
+            city: String(first?.city || args.city || ''),
+            district: String(first?.district || ''),
+            adcode: String(first?.adcode || ''),
+            lng: coord.longitude,
+            lat: coord.latitude,
+          },
+          summary: `空间引擎编码「${args.address}」→ (${coord.longitude.toFixed(4)}, ${coord.latitude.toFixed(4)})`,
+        };
+      }
+    } catch {
+      // fallback to preset center
     }
   }
   const preset = getCityPreset(args.city || '杭州');
@@ -164,6 +194,36 @@ export async function toolGeocode(args: { address: string; city?: string }) {
     ok: false,
     data: { formattedAddress: args.address, city: preset.name, lng: preset.center.lng, lat: preset.center.lat },
     summary: `未能精确编码「${args.address}」，使用${preset.name}城市中心坐标`,
+  };
+}
+
+/** Generate free native App navigation & ride-hailing deep-links via Qianyu */
+export async function toolGetAppDeepLinks(args: {
+  lng: number;
+  lat: number;
+  name: string;
+  originLng?: number;
+  originLat?: number;
+  originName?: string;
+}) {
+  if (!isQianyuEnabled()) return { ok: false, data: { naviUrl: '', taxiUrl: '' }, summary: '空间唤起未配置' };
+  const [naviRes, taxiRes] = await Promise.all([
+    qianyuSchemaNavi(args.lng, args.lat).catch(() => null),
+    qianyuSchemaTakeTaxi({
+      dlon: args.lng,
+      dlat: args.lat,
+      dname: args.name,
+      slon: args.originLng,
+      slat: args.originLat,
+      sname: args.originName,
+    }).catch(() => null),
+  ]);
+  const naviUrl = naviRes?.data?.schemaUrl || '';
+  const taxiUrl = taxiRes?.data?.schemaUrl || '';
+  return {
+    ok: Boolean(naviUrl || taxiUrl),
+    data: { naviUrl, taxiUrl },
+    summary: `已生成「${args.name}」一键导航与打车唤起链接`,
   };
 }
 
@@ -195,7 +255,40 @@ export async function toolPlanRoute(args: {
         }
       }
     } catch {
-      // fallback below
+      // fallback to Qianyu below
+    }
+  }
+  if (isQianyuEnabled()) {
+    try {
+      const qRes = await qianyuDirection({
+        mode: args.mode,
+        origin: `${args.origin.lng.toFixed(6)},${args.origin.lat.toFixed(6)}`,
+        destination: `${args.destination.lng.toFixed(6)},${args.destination.lat.toFixed(6)}`,
+        city: args.city,
+        cityd: args.city,
+      });
+      const d = (qRes.data || {}) as Record<string, unknown>;
+      const dist = Number(d.distance || 0);
+      const duration = Number(d.duration || 0);
+      if (dist > 0 || duration > 0) {
+        return {
+          ok: true,
+          data: {
+            distance: dist,
+            duration,
+            polyline: [
+              [args.origin.lng, args.origin.lat],
+              [args.destination.lng, args.destination.lat],
+            ],
+            instructions: Array.isArray(d.instructions)
+              ? (d.instructions as string[])
+              : [`${args.mode} 路线约 ${(dist / 1000).toFixed(1)} km，预计 ${Math.max(1, Math.round(duration / 60))} 分钟`],
+          },
+          summary: `空间引擎路线(${args.mode})：${(dist / 1000).toFixed(1)}km，约 ${Math.round(duration / 60)} 分钟`,
+        };
+      }
+    } catch {
+      // fallback to straight-line estimate
     }
   }
 
