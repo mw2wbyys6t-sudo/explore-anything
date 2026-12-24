@@ -1284,7 +1284,24 @@ onUnmounted(() => {
           <strong style="font-size: 14.5px">{{ selectedPoi.name }}</strong>
           <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" @click="selectedPoi = null; routes = []">收起</button>
         </div>
-        <div style="font-size: 12px; color: var(--ink-secondary)">{{ selectedPoi.address || selectedPoi.adname }}</div>
+        <div style="font-size: 12px; color: var(--ink-secondary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+          <span>{{ selectedPoi.address || selectedPoi.adname }}</span>
+          <button
+            type="button"
+            style="border: none; background: transparent; color: #2563eb; font-size: 11px; padding: 0; cursor: pointer; text-decoration: underline"
+            :disabled="aoiBusy"
+            @click="resolvePoiAoi(selectedPoi)"
+          >
+            {{ aoiBusy ? '查询中…' : '所属片区' }}
+          </button>
+        </div>
+        <div
+          v-if="aoiInfo && aoiInfo.poiId === selectedPoi.id"
+          style="padding: 5px 9px; border-radius: 8px; background: rgba(236,253,245,0.82); font-size: 11.5px; color: #065f46"
+        >
+          <strong>{{ aoiInfo.aoiName ? `所属片区：${aoiInfo.aoiName}` : aoiInfo.district }}</strong>
+          <span v-if="aoiInfo.formattedAddress" style="opacity: 0.85"> · {{ aoiInfo.formattedAddress }}</span>
+        </div>
         <div style="font-size: 12px; color: var(--ink-secondary)">
           <span v-if="selectedPoi.rating">★ {{ selectedPoi.rating.toFixed(1) }}</span>
           <span v-if="selectedPoi.cost"> · 人均 ¥{{ selectedPoi.cost }}</span>
@@ -1310,16 +1327,16 @@ onUnmounted(() => {
           <button
             type="button"
             class="glass-pill"
-            style="font-size: 11.5px"
+            style="font-size: 11.5px; flex: 1"
             :disabled="deepLinkBusy"
             @click="fetchAppDeepLinks(selectedPoi)"
           >
-            {{ deepLinkBusy ? '生成中…' : '一键导航 / 打车' }}
+            {{ deepLinkBusy ? '生成中…' : '导航 / 打车' }}
           </button>
           <button
             type="button"
             class="glass-pill"
-            style="font-size: 11.5px"
+            style="font-size: 11.5px; flex: 1"
             :disabled="isoBusy"
             @click="submitPoiIsochrone(selectedPoi)"
           >
@@ -1328,27 +1345,11 @@ onUnmounted(() => {
           <button
             type="button"
             class="glass-pill"
-            style="font-size: 11.5px"
-            :disabled="aoiBusy"
-            @click="resolvePoiAoi(selectedPoi)"
-          >
-            {{ aoiBusy ? '查询中…' : '看看所属片区' }}
-          </button>
-          <button
-            type="button"
-            class="glass-pill"
-            style="font-size: 11.5px; color: #1d4ed8; font-weight: 600"
+            style="font-size: 11.5px; flex: 1; color: #1d4ed8; font-weight: 600"
             @click="emit('openProfile', { poiId: selectedPoi.id, name: selectedPoi.name, lng: selectedPoi.lng, lat: selectedPoi.lat })"
           >
-            到店客群画像
+            客群画像
           </button>
-        </div>
-        <div
-          v-if="aoiInfo && aoiInfo.poiId === selectedPoi.id"
-          style="padding: 6px 9px; border-radius: 10px; background: rgba(236,253,245,0.82); font-size: 11.5px; color: #065f46"
-        >
-          <strong>{{ aoiInfo.aoiName ? `所属片区：${aoiInfo.aoiName}` : aoiInfo.district }}</strong>
-          <div style="opacity: 0.85">{{ aoiInfo.formattedAddress }}</div>
         </div>
         <div
           v-if="deepLinks && deepLinks.poiId === selectedPoi.id && (deepLinks.naviUrl || deepLinks.taxiUrl)"

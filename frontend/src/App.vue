@@ -18,6 +18,7 @@ import VrSceneModal from './components/vue/VrSceneModal.vue';
 import CommercialReportModal from './components/vue/CommercialReportModal.vue';
 import UnifiedIntelligenceHub, { type HubTab } from './components/vue/UnifiedIntelligenceHub.vue';
 import type { RuntimeConfigInfo, UserFullProfile, UserProfile } from './types';
+import { toast as showToast, toastState } from './utils/human';
 
 export interface MapFocusTarget {
   city: string;
@@ -47,12 +48,10 @@ const vrState = ref<{ open: boolean; sceneId?: string; title?: string }>({ open:
 const reportState = ref<{
   open: boolean;
   keyword?: string;
-  tab?: 'spatial' | 'roi' | 'deep' | 'business' | 'pillars';
+  tab?: 'spatial' | 'roi' | 'deep' | 'business';
   focusPoi?: { poiId?: string; name?: string; lng?: number; lat?: number } | null;
 }>({ open: false });
 const isochroneOverlay = ref<{ label: string; geojson: Record<string, unknown> } | null>(null);
-const toast = ref('');
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 function openVrScene(sceneId?: string, title?: string) {
   vrState.value = { open: true, sceneId, title };
@@ -60,18 +59,14 @@ function openVrScene(sceneId?: string, title?: string) {
 
 function openCommercialReport(
   keyword?: string,
-  tab?: 'spatial' | 'roi' | 'deep' | 'business' | 'pillars',
+  tab?: 'spatial' | 'roi' | 'deep' | 'business',
   focusPoi?: { poiId?: string; name?: string; lng?: number; lat?: number } | null
 ) {
   reportState.value = { open: true, keyword, tab: tab || 'spatial', focusPoi: focusPoi || null };
 }
 
-function notify(msg: string) {
-  toast.value = msg;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toast.value = '';
-  }, 2600);
+function notify(msg: string, tone: 'ok' | 'warn' = 'ok') {
+  showToast(msg, tone);
 }
 
 async function syncUser() {
@@ -384,10 +379,13 @@ async function handleLogout() {
     </button>
 
     <div
-      v-if="toast"
+      v-if="toastState"
       class="cm-toast-bar"
+      role="status"
+      aria-live="polite"
+      :style="toastState.tone === 'warn' ? { background: 'rgba(120, 53, 15, 0.92)' } : {}"
     >
-      {{ toast }}
+      {{ toastState.msg }}
     </div>
   </div>
 </template>
