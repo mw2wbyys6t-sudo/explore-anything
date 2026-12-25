@@ -276,7 +276,7 @@ async function handleLogout() {
     />
 
     <ProfileMerchantAdminView
-      :key="`${route}-${fullUser?.id}`"
+      :key="fullUser?.id"
       v-else-if="(route === 'profile' || route === 'merchant' || route === 'admin') && fullUser"
       :tab="route"
       :user="fullUser"

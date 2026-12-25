@@ -409,6 +409,7 @@ export interface AgentChatResponse {
   matchedActivities?: ActivityRecord[];
   matchedPartners?: PartnerRecommendation[];
   warnings: string[];
+  knowledgeSources?: string[];
 }
 
 export interface PublicMapUser {

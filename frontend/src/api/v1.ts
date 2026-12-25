@@ -184,7 +184,7 @@ export const v1Api = {
       nearbyActive: number;
       events: Array<{ kind: 'checkin' | 'comment' | 'like'; nickname: string; place: string; at: string }>;
     }>(`/api/v1/pulse?city=${encodeURIComponent(city)}`),
-  createPost: (payload: { content: string; city: string; placeName?: string; lng?: number; lat?: number }) =>
+  createPost: (payload: { content: string; city: string; placeName?: string; lng?: number; lat?: number; images?: string[] }) =>
     v1Fetch<{ post: MomentPostRecord }>('/api/v1/posts', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -842,7 +842,7 @@ export const qianyuApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  search: (payload: { keywords?: string; city?: string; queries?: Array<{ keywords: string; city?: string }>; cityLimit?: boolean; extensions?: 'base' | 'all' }) =>
+  search: (payload: { keywords?: string; city?: string; queries?: Array<{ keywords: string; city?: string }>; cityLimit?: boolean; extensions?: 'base' | 'all'; offset?: number }) =>
     v1Fetch<{ ok: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/search', {
       method: 'POST',
       body: JSON.stringify(payload),

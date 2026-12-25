@@ -274,6 +274,7 @@ export async function toolPlanRoute(args: {
         if (res) {
           return {
             ok: true,
+            source: 'amap' as const,
             data: res,
             summary: `公交路线：${(res.distance / 1000).toFixed(1)}km，约 ${Math.round(res.duration / 60)} 分钟`,
           };
@@ -283,6 +284,7 @@ export async function toolPlanRoute(args: {
         if (res) {
           return {
             ok: true,
+            source: 'amap' as const,
             data: res,
             summary: `${args.mode === 'walking' ? '步行' : args.mode === 'bicycling' ? '骑行' : '驾车'}路线：${(res.distance / 1000).toFixed(1)}km，约 ${Math.round(res.duration / 60)} 分钟`,
           };
@@ -307,6 +309,7 @@ export async function toolPlanRoute(args: {
       if (dist > 0 || duration > 0) {
         return {
           ok: true,
+          source: 'amap' as const,
           data: {
             distance: dist,
             duration,
@@ -331,6 +334,7 @@ export async function toolPlanRoute(args: {
   const duration = Math.max(120, Math.round(dist / speedMps));
   return {
     ok: true,
+    source: 'estimate' as const,
     data: {
       distance: dist,
       duration,

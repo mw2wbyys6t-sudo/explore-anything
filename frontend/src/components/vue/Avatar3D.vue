@@ -43,6 +43,7 @@ let camera: THREE.PerspectiveCamera | null = null;
 let controls: OrbitControls | null = null;
 let currentVrm: VRM | null = null;
 let vrmBaseYaw = Math.PI;
+let hipsBaseY = 0;
 let keyLight: THREE.DirectionalLight | null = null;
 let rimLight: THREE.DirectionalLight | null = null;
 let hemiLight: THREE.HemisphereLight | null = null;
@@ -119,14 +120,50 @@ function applyLightingTheme() {
 
 function updateCameraFraming() {
   if (!camera || !controls) return;
+  if (!currentVrm) {
+    if (effectiveView.value === 'full') {
+      camera.position.set(0.24, 0.92, 3.15);
+      controls.target.set(0, 0.85, 0);
+    } else {
+      camera.position.set(0.16, 1.38, 1.08);
+      controls.target.set(0, 1.32, 0);
+    }
+    controls.update();
+    return;
+  }
+
+  currentVrm.scene.updateMatrixWorld(true);
+  const h = currentVrm.humanoid;
+  const headNode = h?.getNormalizedBoneNode('head');
+  const leftFoot = h?.getNormalizedBoneNode('leftFoot');
+  const rightFoot = h?.getNormalizedBoneNode('rightFoot');
+
+  const headPos = new THREE.Vector3();
+  const lfPos = new THREE.Vector3();
+  const rfPos = new THREE.Vector3();
+  const hasHead = Boolean(headNode);
+  if (headNode) headNode.getWorldPosition(headPos);
+  if (leftFoot) leftFoot.getWorldPosition(lfPos);
+  if (rightFoot) rightFoot.getWorldPosition(rfPos);
+
+  const footY = leftFoot && rightFoot ? Math.min(lfPos.y, rfPos.y) : 0;
+  const topY = hasHead ? headPos.y + 0.18 : 1.62;
+  const height = Math.max(0.9, topY - footY);
+  const cx = hasHead ? headPos.x : 0;
+  const cz = hasHead ? headPos.z : 0;
+
+  const halfFovTan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   if (effectiveView.value === 'full') {
-    // Full-body golden-ratio framing centered on character height
-    camera.position.set(0.28, 1.05, 2.75);
-    controls.target.set(0, 0.88, 0);
+    const dist = (height * 0.62) / halfFovTan;
+    const targetY = footY + height * 0.49;
+    camera.position.set(cx + dist * 0.06, targetY + height * 0.03, cz + dist);
+    controls.target.set(cx, targetY, cz);
   } else {
-    // Portrait / bust framing — crisp face & shoulders
-    camera.position.set(0.16, 1.38, 1.08);
-    controls.target.set(0, 1.32, 0);
+    const bustSpan = Math.max(0.42, height * 0.28);
+    const dist = (bustSpan * 0.56) / halfFovTan;
+    const targetY = hasHead ? headPos.y + 0.01 : footY + height * 0.85;
+    camera.position.set(cx + dist * 0.12, targetY + 0.02, cz + dist);
+    controls.target.set(cx, targetY, cz);
   }
   controls.update();
 }
@@ -169,6 +206,8 @@ async function loadVrmModel() {
     VRMUtils.rotateVRM0(vrm);
     // Preserve front-facing base yaw so applyNaturalPose never flips VRM0 models backwards
     vrmBaseYaw = vrm.scene.rotation.y;
+    const initialHips = vrm.humanoid?.getNormalizedBoneNode('hips');
+    hipsBaseY = initialHips ? initialHips.position.y : 0;
 
     vrm.scene.traverse((obj) => {
       obj.frustumCulled = false;
@@ -233,7 +272,7 @@ function applyNaturalPose(vrm: VRM, t: number) {
   if (act === 'walk') {
     const stride = Math.sin(t * 6.4);
     const cosStride = Math.cos(t * 6.4);
-    if (hips) hips.position.y = lerpVal(hips.position.y, Math.abs(stride) * 0.032, 0.25);
+    if (hips) hips.position.y = lerpVal(hips.position.y, hipsBaseY + Math.abs(stride) * 0.032, 0.25);
     setRot(hips, 0.02, stride * 0.07, stride * 0.028, 0.2);
 
     setRot(leftUpperLeg, stride * 0.44, 0, 0.02, 0.22);
@@ -256,7 +295,7 @@ function applyNaturalPose(vrm: VRM, t: number) {
   }
 
   // Non-walk baseline leg/hip posture (smoothly settle)
-  if (hips) hips.position.y = lerpVal(hips.position.y, act === 'cheer' ? Math.abs(Math.sin(t * 6.8)) * 0.04 : 0, 0.18);
+  if (hips) hips.position.y = lerpVal(hips.position.y, hipsBaseY + (act === 'cheer' ? Math.abs(Math.sin(t * 6.8)) * 0.04 : 0), 0.18);
   setRot(hips, 0, 0, act === 'idle' ? Math.sin(t * 0.75) * 0.022 : 0, 0.12);
   setRot(leftUpperLeg, 0, 0, 0.02, 0.15);
   setRot(rightUpperLeg, 0, 0, -0.02, 0.15);
@@ -456,7 +495,7 @@ function initScene() {
   controls.dampingFactor = 0.08;
   controls.enablePan = false;
   controls.minDistance = 0.65;
-  controls.maxDistance = 4.2;
+  controls.maxDistance = 6.0;
   controls.maxPolarAngle = Math.PI * 0.62;
   controls.minPolarAngle = Math.PI * 0.25;
   controls.enabled = props.interactive;

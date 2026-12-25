@@ -301,7 +301,10 @@ async function resolveReport(id: number) {
     <!-- Merchant Workbench -->
     <template v-else-if="tab === 'merchant'">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px">
-        <h2 style="margin: 0">商家工作台</h2>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <h2 style="margin: 0">商家工作台</h2>
+          <button type="button" class="glass-btn-secondary" style="font-size: 12px; padding: 5px 10px" @click="emit('navigate', 'profile')">返回个人中心</button>
+        </div>
         <button type="button" class="glass-btn-primary" @click="emit('openReport', '咖啡')">
           打开商业分析与 ROI 测算报告
         </button>

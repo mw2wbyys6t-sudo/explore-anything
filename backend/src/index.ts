@@ -16,12 +16,51 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export function createApp() {
   initDatabase();
   const app = express();
+  app.disable('x-powered-by');
 
-  app.use(cors());
+  const extraOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        if (
+          extraOrigins.includes(origin) ||
+          /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+        ) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    })
+  );
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(self)');
+    next();
+  });
+
   app.use(express.json({ limit: '10mb' }));
 
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  app.use('/uploads', express.static(UPLOADS_DIR));
+  app.use(
+    '/uploads',
+    express.static(UPLOADS_DIR, {
+      index: false,
+      dotfiles: 'ignore',
+      setHeaders(res) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      },
+    })
+  );
 
   app.use('/api', attachOptionalUser, (req, res, next) => {
     const start = Date.now();

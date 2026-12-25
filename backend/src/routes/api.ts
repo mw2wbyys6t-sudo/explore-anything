@@ -182,8 +182,8 @@ apiRouter.get('/config', (_req, res) => {
     amapJsConfigured: cfg.amapJsKey.length > 0,
     amapJsKey: cfg.amapJsKey || '',
     useSecurityProxy: cfg.amapJsSecret.length > 0,
-    llmEnabled: cfg.llmApiKey.length > 0,
-    llmModel: cfg.llmModel,
+    llmEnabled: isLlmEnabled(),
+    llmModel: cfg.llmApiKey ? cfg.llmModel : cfg.deepseekModel,
   });
 });
 

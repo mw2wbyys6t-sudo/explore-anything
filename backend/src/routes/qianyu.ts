@@ -29,8 +29,10 @@ function requireUser(req: Request, res: Response): number | null {
 }
 
 function handleErr(res: Response, err: unknown, fallback: string) {
-  const msg = err instanceof Error ? err.message : fallback;
-  res.status(502).json({ error: msg });
+  const raw = err instanceof Error ? err.message : '';
+  console.error(`[qianyu] ${fallback}:`, raw.replace(/(key|token|secret)=[^&\s]+/gi, '$1=[redacted]').slice(0, 300));
+  const safe = raw && raw.length <= 120 && !/https?:\/\/|sk-|key=|token=/i.test(raw) ? raw : fallback;
+  res.status(502).json({ error: safe });
 }
 
 function isValidArea(area: unknown): area is QianyuArea {
@@ -397,7 +399,7 @@ qianyuRouter.get('/tasks/:taskId', async (req, res) => {
   if (!uid) return;
   const taskId = String(req.params.taskId || '').trim();
   const existing = getQianyuTask(taskId);
-  if (existing && existing.userId !== uid && req.user?.role !== 'admin') {
+  if (!existing || (existing.userId !== uid && req.user?.role !== 'admin')) {
     res.status(404).json({ error: '未找到该分析记录' });
     return;
   }
@@ -413,7 +415,7 @@ qianyuRouter.get('/tasks/:taskId/result', async (req, res) => {
   if (!uid) return;
   const taskId = String(req.params.taskId || '').trim();
   const existing = getQianyuTask(taskId);
-  if (existing && existing.userId !== uid && req.user?.role !== 'admin') {
+  if (!existing || (existing.userId !== uid && req.user?.role !== 'admin')) {
     res.status(404).json({ error: '未找到该分析记录' });
     return;
   }

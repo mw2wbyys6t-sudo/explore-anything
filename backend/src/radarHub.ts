@@ -234,7 +234,7 @@ export async function getMultiModeEta(input: {
           city: input.city,
         });
         if (res.ok && res.data && res.data.duration > 0 && res.data.distance > 0) {
-          const isReal = res.summary.includes('高德') && !res.summary.includes('估算');
+          const isReal = res.source === 'amap';
           if (isReal) hasLiveAmap = true;
           const dist = Math.round(res.data.distance);
           const mins = Math.max(1, Math.round(res.data.duration / 60));

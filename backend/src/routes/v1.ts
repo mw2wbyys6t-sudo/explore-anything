@@ -409,6 +409,10 @@ export function createV1Router(): Router {
 
   router.get('/places/:id', async (req, res) => {
     const detail = await getAmapPoiDetail(req.params.id, { lng: 120.1551, lat: 30.2588 });
+    if (!detail) {
+      res.status(404).json({ error: '未找到该地点', place: null });
+      return;
+    }
     res.json({ place: detail });
   });
 
@@ -795,7 +799,7 @@ export function createV1Router(): Router {
           .filter((u: unknown): u is string => {
             if (typeof u !== 'string') return false;
             const s = u.trim();
-            if (/^\/uploads\/[a-zA-Z0-9._-]+$/.test(s)) return true;
+            if (/^\/uploads\/[a-zA-Z0-9._-]+$/.test(s) && !s.includes('..')) return true;
             try {
               const parsed = new URL(s);
               return parsed.protocol === 'http:' || parsed.protocol === 'https:';
@@ -839,8 +843,21 @@ export function createV1Router(): Router {
     }
     const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
     const buffer = Buffer.from(m[2], 'base64');
-    if (buffer.length > 6 * 1024 * 1024) {
-      res.status(400).json({ error: '单张图片不能超过 6MB' });
+    if (buffer.length === 0 || buffer.length > 6 * 1024 * 1024) {
+      res.status(400).json({ error: '单张图片大小须在 1B 至 6MB 之间' });
+      return;
+    }
+    const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    const isGif = buffer.length >= 6 && /^(GIF87a|GIF89a)$/.test(buffer.subarray(0, 6).toString('ascii'));
+    const isWebp = buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+    const magicOk =
+      (ext === 'png' && isPng) ||
+      (ext === 'jpg' && isJpg) ||
+      (ext === 'gif' && isGif) ||
+      (ext === 'webp' && isWebp);
+    if (!magicOk) {
+      res.status(400).json({ error: '图片内容与声明格式不符，请上传有效的图片文件' });
       return;
     }
     const fsMod = await import('node:fs');
@@ -1415,7 +1432,12 @@ export function createV1Router(): Router {
   router.get('/intel', (req, res) => {
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
     const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-    res.json({ items: listIntelItems(category, q), syncStatus: getIntelSyncStatus() });
+    const allItems = listIntelItems(category, q);
+    const rawLimit = req.query.limit !== undefined ? Number(req.query.limit) : NaN;
+    const items = Number.isFinite(rawLimit) && rawLimit > 0
+      ? allItems.slice(0, Math.min(500, Math.floor(rawLimit)))
+      : allItems;
+    res.json({ items, total: allItems.length, syncStatus: getIntelSyncStatus() });
   });
 
   router.post('/intel/refresh', async (req, res) => {
