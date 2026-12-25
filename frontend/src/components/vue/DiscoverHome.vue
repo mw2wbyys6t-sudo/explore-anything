@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Motion } from 'motion-v';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { v1Api } from '../../api/v1';
 import type { ActivityRecord, MomentPostRecord, PartnerRecommendation } from '../../types';
@@ -158,7 +159,13 @@ watch(
 <template>
   <div class="glass-container">
     <!-- Hero -->
-    <section class="glass-panel-strong cm-hero">
+    <Motion
+      as="section"
+      :initial="{ opacity: 0, y: 14 }"
+      :animate="{ opacity: 1, y: 0 }"
+      :transition="{ duration: 0.36, ease: 'easeOut' }"
+      class="glass-panel-strong cm-hero"
+    >
       <div>
         <span class="glass-tag blue">{{ city }} · 探索与决策</span>
         <h1 style="font-size: clamp(25px, 3vw, 31px); line-height: 1.3; font-weight: 800; margin: 12px 0">
@@ -235,7 +242,7 @@ watch(
           </button>
         </div>
       </div>
-    </section>
+    </Motion>
 
     <!-- 实时脉搏 -->
     <div class="glass-panel cm-ticker" aria-live="polite">

@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import { Motion } from 'motion-v';
 import { ref, watch } from 'vue';
 import IntelHubView from './IntelHubView.vue';
 import ReasoningEngineView from './ReasoningEngineView.vue';
 import TripsAgentView from './TripsAgentView.vue';
 
 export type HubTab = 'reasoning' | 'trips' | 'intel';
+
+const HUB_TABS: Array<{ id: HubTab; label: string }> = [
+  { id: 'reasoning', label: '探索' },
+  { id: 'trips', label: '规划' },
+  { id: 'intel', label: '动态' },
+];
 
 const props = defineProps<{
   city: string;
@@ -66,62 +73,72 @@ function selectTab(tab: HubTab) {
 
         <div class="cm-hub-tabs" role="tablist" aria-label="智汇功能切换">
           <button
+            v-for="t in HUB_TABS"
+            :key="t.id"
             type="button"
             role="tab"
-            :aria-selected="activeTab === 'reasoning'"
-            :class="{ active: activeTab === 'reasoning' }"
-            @click="selectTab('reasoning')"
+            class="cm-motion-tab-btn"
+            :aria-selected="activeTab === t.id"
+            :class="{ active: activeTab === t.id }"
+            @click="selectTab(t.id)"
           >
-            探索
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'trips'"
-            :class="{ active: activeTab === 'trips' }"
-            @click="selectTab('trips')"
-          >
-            规划
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'intel'"
-            :class="{ active: activeTab === 'intel' }"
-            @click="selectTab('intel')"
-          >
-            动态
+            <Motion
+              v-if="activeTab === t.id"
+              as="span"
+              layout-id="hub-active-pill"
+              class="cm-motion-tab-bg"
+              :transition="{ type: 'spring', stiffness: 430, damping: 32 }"
+            />
+            <span style="position: relative; z-index: 1">{{ t.label }}</span>
           </button>
         </div>
       </div>
     </div>
 
-    <ReasoningEngineView
+    <Motion
       v-show="activeTab === 'reasoning'"
-      :city="city"
-      :signed-in="signedIn"
-      :initial-query="initialQuery"
-      @consume-query="emit('consumeQuery')"
-      @city-change="(c) => emit('cityChange', c)"
-      @open-on-map="(loc) => emit('openOnMap', { city, placeName: loc.name, lng: loc.lng, lat: loc.lat })"
-    />
+      :initial="{ opacity: 0.45, y: 8 }"
+      :animate="activeTab === 'reasoning' ? { opacity: 1, y: 0 } : { opacity: 0.45, y: 8 }"
+      :transition="{ duration: 0.22, ease: 'easeOut' }"
+    >
+      <ReasoningEngineView
+        :city="city"
+        :signed-in="signedIn"
+        :initial-query="initialQuery"
+        @consume-query="emit('consumeQuery')"
+        @city-change="(c) => emit('cityChange', c)"
+        @open-on-map="(loc) => emit('openOnMap', { city, placeName: loc.name, lng: loc.lng, lat: loc.lat })"
+      />
+    </Motion>
 
-    <TripsAgentView
+    <Motion
       v-show="activeTab === 'trips'"
-      :city="city"
-      :signed-in="signedIn"
-      :initial-prompt="initialPrompt"
-      @consume-prompt="emit('consumePrompt')"
-      @open-activity="(id) => emit('openActivity', id)"
-      @open-trip-on-map="(stops, targetCity) => emit('openTripOnMap', stops, targetCity)"
-    />
+      :initial="{ opacity: 0.45, y: 8 }"
+      :animate="activeTab === 'trips' ? { opacity: 1, y: 0 } : { opacity: 0.45, y: 8 }"
+      :transition="{ duration: 0.22, ease: 'easeOut' }"
+    >
+      <TripsAgentView
+        :city="city"
+        :signed-in="signedIn"
+        :initial-prompt="initialPrompt"
+        @consume-prompt="emit('consumePrompt')"
+        @open-activity="(id) => emit('openActivity', id)"
+        @open-trip-on-map="(stops, targetCity) => emit('openTripOnMap', stops, targetCity)"
+      />
+    </Motion>
 
-    <IntelHubView
+    <Motion
       v-show="activeTab === 'intel'"
-      :initial-view-mode="initialIntelView"
-      @consume-view-mode="emit('consumeIntelView')"
-      @open-on-map="(loc) => emit('openOnMap', loc)"
-    />
+      :initial="{ opacity: 0.45, y: 8 }"
+      :animate="activeTab === 'intel' ? { opacity: 1, y: 0 } : { opacity: 0.45, y: 8 }"
+      :transition="{ duration: 0.22, ease: 'easeOut' }"
+    >
+      <IntelHubView
+        :initial-view-mode="initialIntelView"
+        @consume-view-mode="emit('consumeIntelView')"
+        @open-on-map="(loc) => emit('openOnMap', loc)"
+      />
+    </Motion>
   </div>
 </template>
 
@@ -143,24 +160,22 @@ function selectTab(tab: HubTab) {
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(241, 245, 249, 0.88);
+  background: rgba(241, 245, 249, 0.9);
   border: 1px solid rgba(148, 163, 184, 0.28);
+  position: relative;
 }
 .cm-hub-tabs button {
-  border: none;
-  background: transparent;
-  padding: 7px 16px;
+  padding: 7px 18px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 700;
   color: var(--ink-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.18s ease;
+  transition: color 0.18s ease;
+}
+.cm-hub-tabs button:hover:not(.active) {
+  color: #1d4ed8;
 }
 .cm-hub-tabs button.active {
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
 }
 </style>

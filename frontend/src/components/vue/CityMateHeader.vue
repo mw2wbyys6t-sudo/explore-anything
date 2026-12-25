@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Motion } from 'motion-v';
 import type { UserFullProfile } from '../../types';
 import AnimeAvatar from './AnimeAvatar.vue';
 
@@ -64,11 +65,18 @@ function isNavActive(itemId: CityMateRoute): boolean {
         v-for="item in NAV_ITEMS"
         :key="item.id"
         type="button"
-        class="glass-nav-btn"
+        class="glass-nav-btn cm-motion-tab-btn"
         :class="{ active: isNavActive(item.id) }"
         @click="emit('navigate', item.id)"
       >
-        {{ item.label }}
+        <Motion
+          v-if="isNavActive(item.id)"
+          as="span"
+          layout-id="header-active-pill"
+          class="cm-motion-tab-bg-soft"
+          :transition="{ type: 'spring', stiffness: 420, damping: 32 }"
+        />
+        <span style="position: relative; z-index: 1">{{ item.label }}</span>
       </button>
     </nav>
 

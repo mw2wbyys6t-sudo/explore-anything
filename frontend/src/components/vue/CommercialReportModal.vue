@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Motion } from 'motion-v';
 import { computed, ref, watch } from 'vue';
 import { v1Api, type WebSearchResultItem } from '../../api/v1';
 import type { CityMateRoute } from './CityMateHeader.vue';
@@ -222,7 +223,11 @@ watch(
 
 <template>
   <div v-if="open" class="glass-modal-backdrop" style="z-index: 1150; padding: 16px" @click="emit('close')">
-    <section
+    <Motion
+      as="section"
+      :initial="{ opacity: 0, scale: 0.96, y: 12 }"
+      :animate="{ opacity: 1, scale: 1, y: 0 }"
+      :transition="{ type: 'spring', stiffness: 360, damping: 28 }"
       class="glass-panel-strong"
       role="dialog"
       aria-modal="true"
@@ -270,11 +275,30 @@ watch(
       </form>
 
       <!-- Tabs -->
-      <div style="display: flex; gap: 8px; flex-wrap: wrap">
-        <button type="button" :class="activeTab === 'spatial' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'spatial'">空间选址与生态</button>
-        <button type="button" :class="activeTab === 'roi' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'roi'">单店 ROI 测算</button>
-        <button type="button" :class="activeTab === 'deep' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'deep'">商圈与客群</button>
-        <button type="button" :class="activeTab === 'business' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12.5px" @click="activeTab = 'business'">商业闭环与方案</button>
+      <div style="display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(241, 245, 249, 0.9); border: 1px solid rgba(148, 163, 184, 0.28); align-self: flex-start; flex-wrap: wrap">
+        <button
+          v-for="rt in ([
+            { id: 'spatial', label: '空间选址与生态' },
+            { id: 'roi', label: '单店 ROI 测算' },
+            { id: 'deep', label: '商圈与客群' },
+            { id: 'business', label: '商业闭环与方案' },
+          ] as const)"
+          :key="rt.id"
+          type="button"
+          class="cm-motion-tab-btn"
+          style="padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700"
+          :style="{ color: activeTab === rt.id ? '#fff' : 'var(--ink-secondary)' }"
+          @click="activeTab = rt.id"
+        >
+          <Motion
+            v-if="activeTab === rt.id"
+            as="span"
+            layout-id="report-active-pill"
+            class="cm-motion-tab-bg"
+            :transition="{ type: 'spring', stiffness: 430, damping: 32 }"
+          />
+          <span style="position: relative; z-index: 1">{{ rt.label }}</span>
+        </button>
       </div>
 
       <!-- Tab 1: Spatial Depth -->
@@ -461,6 +485,6 @@ watch(
           </div>
         </div>
       </template>
-    </section>
+    </Motion>
   </div>
 </template>

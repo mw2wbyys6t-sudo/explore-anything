@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Footprints, Hand, Navigation, Play, Sparkles, Square, X } from 'lucide-vue-next';
+import { Motion } from 'motion-v';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { qianyuApi, v1Api } from '../../api/v1';
 import type { ActivityRecord, AvatarConfig, MomentPostRecord, PublicMapUser, RuntimeConfigInfo, UnifiedPoi } from '../../types';
@@ -276,8 +278,11 @@ async function loadSocial() {
 async function compareRoutes(p: UnifiedPoi) {
   routing.value = true;
   routes.value = [];
+  tripWaypoints.value = [];
   activeRoute.value = null;
   const o = origin.value;
+  // Auto-zoom immediately so user watches route planning unfold in frame
+  fitTileBounds([[o.lng, o.lat], [p.lng, p.lat]], { maxZoom: 15 });
   const modes: RouteMode[] = ['walking', 'bicycling', 'transit', 'driving'];
   const res = await Promise.all(
     modes.map((m) =>
@@ -461,6 +466,7 @@ watch(
       const avgLng = ring.reduce((s, p) => s + p[0], 0) / ring.length;
       const avgLat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
       center.value = { lng: avgLng, lat: avgLat };
+      fitTileBounds(ring, { padTop: 150, padBottom: 90, maxZoom: 15 });
     }
   },
   { deep: true }
@@ -543,12 +549,27 @@ function renderHeat() {
 function showRoute(mode: RouteMode) {
   const AMap = AMapG();
   activeRoute.value = mode;
+  routeAnimKey.value += 1;
   const r = routes.value.find((x) => x.mode === mode);
+  if (r?.polyline.length) {
+    fitTileBounds(r.polyline);
+  }
   if (!map || !AMap || !r?.polyline.length) return;
   if (routeLine) map.remove(routeLine);
-  routeLine = new AMap.Polyline({ path: r.polyline, strokeColor: mode === 'walking' ? '#10b981' : mode === 'bicycling' ? '#f59e0b' : mode === 'transit' ? '#2563eb' : '#ec4899', strokeWeight: 6, strokeOpacity: 0.85, lineJoin: 'round', showDir: true });
+  routeLine = new AMap.Polyline({
+    path: r.polyline,
+    strokeColor: ROUTE_COLOR[mode],
+    strokeWeight: 6,
+    strokeOpacity: 0.9,
+    lineJoin: 'round',
+    lineCap: 'round',
+    showDir: true,
+    isOutline: true,
+    outlineColor: '#ffffff',
+    borderWeight: 2,
+  });
   map.add(routeLine);
-  map.setFitView([routeLine], false, [80, 80, 380, 80]);
+  map.setFitView([routeLine], false, [140, 100, 380, 80]);
 }
 
 function initMap() {
@@ -677,8 +698,90 @@ const walkCirclePx = computed(() => {
 });
 
 let dragState: { startX: number; startY: number; startWx: number; startWy: number } | null = null;
+let tileViewRaf = 0;
+
+function cancelTileViewAnim() {
+  if (tileViewRaf) {
+    cancelAnimationFrame(tileViewRaf);
+    tileViewRaf = 0;
+  }
+}
+
+function fitTileBounds(
+  pts: Array<[number, number]>,
+  opts?: { padTop?: number; padBottom?: number; padRight?: number; maxZoom?: number; animate?: boolean }
+) {
+  const valid = pts.filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat));
+  if (!valid.length) return;
+  if (valid.length === 1) {
+    const z = Math.min(16, opts?.maxZoom ?? 15);
+    tileZoom.value = z;
+    tileCenter.value = { lng: valid[0][0], lat: valid[0][1] };
+    return;
+  }
+  let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  for (const [lng, lat] of valid) {
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+  const sidebarOffset = wrapSize.value.w > 860 ? 350 : 0;
+  const padTop = opts?.padTop ?? 186;
+  const padBottom = opts?.padBottom ?? 112;
+  const padRight = opts?.padRight ?? 76;
+  const availW = Math.max(220, wrapSize.value.w - sidebarOffset - padRight - 48);
+  const availH = Math.max(200, wrapSize.value.h - padTop - padBottom);
+  const maxZ = opts?.maxZoom ?? 16;
+
+  let chosenZ = 11;
+  for (let z = maxZ; z >= 11; z--) {
+    const p1 = lngLatToWorldPx(minLng, maxLat, z);
+    const p2 = lngLatToWorldPx(maxLng, minLat, z);
+    const spanX = Math.abs(p2.wx - p1.wx);
+    const spanY = Math.abs(p2.wy - p1.wy);
+    if (spanX <= availW && spanY <= availH) {
+      chosenZ = z;
+      break;
+    }
+  }
+
+  const pMin = lngLatToWorldPx(minLng, maxLat, chosenZ);
+  const pMax = lngLatToWorldPx(maxLng, minLat, chosenZ);
+  // Shift center slightly to keep route clear of top HUD & bottom companion dock
+  const centerWx = (pMin.wx + pMax.wx) / 2 + (padRight - 24) / 2;
+  const centerWy = (pMin.wy + pMax.wy) / 2 - (padTop - padBottom) / 2;
+  const target = worldPxToLngLat(centerWx, centerWy, chosenZ);
+
+  cancelTileViewAnim();
+  const prevLng = tileCenter.value.lng;
+  const prevLat = tileCenter.value.lat;
+  tileZoom.value = chosenZ;
+  if (opts?.animate === false || (Math.abs(prevLng - target.lng) < 1e-5 && Math.abs(prevLat - target.lat) < 1e-5)) {
+    tileCenter.value = target;
+    return;
+  }
+  const start = performance.now();
+  const dur = 420;
+  const step = (now: number) => {
+    const raw = Math.min(1, (now - start) / dur);
+    const t = 1 - Math.pow(1 - raw, 3);
+    tileCenter.value = {
+      lng: prevLng + (target.lng - prevLng) * t,
+      lat: prevLat + (target.lat - prevLat) * t,
+    };
+    if (raw < 1) {
+      tileViewRaf = requestAnimationFrame(step);
+    } else {
+      tileViewRaf = 0;
+    }
+  };
+  tileViewRaf = requestAnimationFrame(step);
+}
+
 function onTilePointerDown(e: PointerEvent) {
   if ((e.target as HTMLElement)?.closest('button, g')) return;
+  cancelTileViewAnim();
   const cw = lngLatToWorldPx(tileCenter.value.lng, tileCenter.value.lat, tileZoom.value);
   dragState = { startX: e.clientX, startY: e.clientY, startWx: cw.wx, startWy: cw.wy };
 }
@@ -695,14 +798,54 @@ function zoomTiles(delta: number) {
   tileZoom.value = Math.max(11, Math.min(16, tileZoom.value + delta));
 }
 
+const ROUTE_COLOR: Record<RouteMode, string> = {
+  walking: '#10b981',
+  bicycling: '#f59e0b',
+  transit: '#2563eb',
+  driving: '#ec4899',
+};
+const routeAnimKey = ref(0);
+const tripWaypoints = ref<Array<{ name: string; lng: number; lat: number }>>([]);
+const activeRouteObj = computed(() => routes.value.find((x) => x.mode === activeRoute.value) ?? routes.value[0] ?? null);
+const activeRouteColor = computed(() => ROUTE_COLOR[activeRouteObj.value?.mode || 'transit']);
 const activeRoutePoints = computed(() => {
-  const r = routes.value.find((x) => x.mode === activeRoute.value);
+  const r = activeRouteObj.value;
   if (!r?.polyline.length) return '';
   return r.polyline.map(([lng, lat]) => {
     const p = proj(lng, lat);
     return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
   }).join(' ');
 });
+const activeRouteStart = computed(() => {
+  const r = activeRouteObj.value;
+  return r?.polyline.length ? r.polyline[0] : null;
+});
+const activeRouteEnd = computed(() => {
+  const r = activeRouteObj.value;
+  return r?.polyline.length && r.polyline.length >= 2 ? r.polyline[r.polyline.length - 1] : null;
+});
+function clearActiveRoute() {
+  routes.value = [];
+  activeRoute.value = null;
+  tripWaypoints.value = [];
+  if (routeLine && map) {
+    map.remove(routeLine);
+    routeLine = null;
+  }
+  stopCompanionWalk();
+}
+function replayActiveRoute() {
+  const r = activeRouteObj.value;
+  if (!r?.polyline.length) return;
+  routeAnimKey.value += 1;
+  fitTileBounds(r.polyline);
+  if (routeLine && map) map.setFitView([routeLine], false, [140, 100, 380, 80]);
+  walkPath(
+    r.polyline,
+    selectedPoi.value ? `重新带你看一遍去${selectedPoi.value.name}的路线～` : `正在沿着当前规划路线巡游演示～`,
+    selectedPoi.value ? `已抵达${selectedPoi.value.name}！` : `整条路线演示完毕～`
+  );
+}
 
 // ---------------- 栖伴 · 地图 3D 巡游与动作语音同步 ----------------
 const showMapCompanion = ref(true);
@@ -729,6 +872,23 @@ function syncCompanionScreen() {
   }
   amapCompanionPx.value = null;
 }
+
+const companionScreenPt = computed(() => {
+  if (mapReady.value && amapCompanionPx.value) return amapCompanionPx.value;
+  return proj(companionPos.value.lng, companionPos.value.lat);
+});
+
+const companionBubbleStyle = computed(() => {
+  const x = companionScreenPt.value.x;
+  const sidebarOffset = wrapSize.value.w > 860 ? 350 : 0;
+  if (x > wrapSize.value.w - 145) {
+    return { transform: 'translateX(-66px)' };
+  }
+  if (x < sidebarOffset + 120) {
+    return { transform: 'translateX(56px)' };
+  }
+  return {};
+});
 
 const companionStyle = computed(() => {
   if (mapReady.value && amapCompanionPx.value) {
@@ -867,24 +1027,35 @@ function applyFocusTarget() {
   if (!ft) return;
   if (ft.routeStops && ft.routeStops.length >= 2) {
     const pts: Array<[number, number]> = ft.routeStops.map((s) => [s.lng, s.lat]);
-    tileCenter.value = { lng: pts[0][0], lat: pts[0][1] };
+    tripWaypoints.value = ft.routeStops;
     routes.value = [
       {
-        mode: 'walking',
-        label: '行程串联',
+        mode: 'transit',
+        label: `串联 ${ft.routeStops.length} 站`,
         distance: 0,
         duration: 0,
         polyline: pts,
       },
     ];
-    activeRoute.value = 'walking';
+    activeRoute.value = 'transit';
+    routeAnimKey.value += 1;
+    fitTileBounds(pts, { maxZoom: 15 });
     if (map && mapReady.value) {
       const AMap = AMapG();
       if (AMap) {
         if (routeLine) map.remove(routeLine);
-        routeLine = new AMap.Polyline({ path: pts, strokeColor: '#2563eb', strokeWeight: 6, strokeOpacity: 0.88, showDir: true });
+        routeLine = new AMap.Polyline({
+          path: pts,
+          strokeColor: '#2563eb',
+          strokeWeight: 6,
+          strokeOpacity: 0.92,
+          showDir: true,
+          isOutline: true,
+          outlineColor: '#ffffff',
+          borderWeight: 2,
+        });
         map.add(routeLine);
-        map.setFitView([routeLine]);
+        map.setFitView([routeLine], false, [140, 100, 380, 80]);
       }
     }
     walkPath(
@@ -894,7 +1065,8 @@ function applyFocusTarget() {
       7500
     );
   } else if (typeof ft.lng === 'number' && typeof ft.lat === 'number') {
-    tileCenter.value = { lng: ft.lng, lat: ft.lat };
+    tripWaypoints.value = [];
+    fitTileBounds([[origin.value.lng, origin.value.lat], [ft.lng, ft.lat]], { maxZoom: 15 });
     map?.setZoomAndCenter(15, [ft.lng, ft.lat]);
     walkPath(
       [
@@ -948,6 +1120,8 @@ watch(
     me.value = null;
     selectedPoi.value = null;
     routes.value = [];
+    tripWaypoints.value = [];
+    cancelTileViewAnim();
     map?.setZoomAndCenter(13, [center.value.lng, center.value.lat]);
     void searchKeyword();
     void loadSocial();
@@ -981,6 +1155,7 @@ watch(mapMode, (m) => {
 });
 watch(showWalkCircle, drawMe);
 onUnmounted(() => {
+  cancelTileViewAnim();
   if (walkRaf) cancelAnimationFrame(walkRaf);
   wrapObserver?.disconnect();
   map?.destroy();
@@ -1036,16 +1211,96 @@ onUnmounted(() => {
           stroke-width="2.4"
         />
 
-        <!-- 路线折线 -->
-        <polyline
-          v-if="activeRoutePoints"
-          :points="activeRoutePoints"
-          fill="none"
-          stroke="#2563eb"
-          stroke-width="5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
+        <!-- 可视化动态规划路线（光晕 + 白描边 + 动画绘制 + 流动方向虚线） -->
+        <g v-if="activeRoutePoints" :key="'route-' + routeAnimKey" style="pointer-events: none">
+          <polyline
+            :points="activeRoutePoints"
+            fill="none"
+            :stroke="activeRouteColor"
+            stroke-opacity="0.24"
+            stroke-width="13"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="cm-route-halo"
+          />
+          <polyline
+            :points="activeRoutePoints"
+            fill="none"
+            stroke="#ffffff"
+            stroke-opacity="0.96"
+            stroke-width="8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <polyline
+            :points="activeRoutePoints"
+            fill="none"
+            :stroke="activeRouteColor"
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            pathLength="1"
+            class="cm-route-draw"
+          />
+          <polyline
+            :points="activeRoutePoints"
+            fill="none"
+            stroke="#ffffff"
+            stroke-opacity="0.88"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="cm-route-flow"
+          />
+        </g>
+
+        <!-- 多站行程编号标记（1, 2, 3...） -->
+        <g v-for="(wp, wIdx) in tripWaypoints" :key="'wp-' + wIdx" style="pointer-events: none">
+          <circle
+            :cx="proj(wp.lng, wp.lat).x"
+            :cy="proj(wp.lng, wp.lat).y"
+            r="13"
+            fill="#2563eb"
+            stroke="#ffffff"
+            stroke-width="2.5"
+          />
+          <text
+            :x="proj(wp.lng, wp.lat).x"
+            :y="proj(wp.lng, wp.lat).y + 4"
+            text-anchor="middle"
+            font-size="11.5"
+            font-weight="800"
+            fill="#ffffff"
+          >{{ wIdx + 1 }}</text>
+          <text
+            :x="proj(wp.lng, wp.lat).x"
+            :y="proj(wp.lng, wp.lat).y - 18"
+            text-anchor="middle"
+            font-size="11"
+            font-weight="700"
+            fill="#0f172a"
+            stroke="rgba(255,255,255,0.95)"
+            stroke-width="3.2"
+            paint-order="stroke"
+          >{{ wp.name.slice(0, 8) }}</text>
+        </g>
+
+        <!-- 单路线起终点标记 + 终点脉冲信标 -->
+        <g v-if="!tripWaypoints.length && activeRouteStart" style="pointer-events: none">
+          <circle :cx="proj(activeRouteStart[0], activeRouteStart[1]).x" :cy="proj(activeRouteStart[0], activeRouteStart[1]).y" r="11" fill="#10b981" stroke="#fff" stroke-width="2.5" />
+          <text :x="proj(activeRouteStart[0], activeRouteStart[1]).x" :y="proj(activeRouteStart[0], activeRouteStart[1]).y + 3.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff">起</text>
+        </g>
+        <g v-if="!tripWaypoints.length && activeRouteEnd" style="pointer-events: none">
+          <circle
+            :cx="proj(activeRouteEnd[0], activeRouteEnd[1]).x"
+            :cy="proj(activeRouteEnd[0], activeRouteEnd[1]).y"
+            r="12"
+            :fill="activeRouteColor"
+            class="cm-beacon-ring"
+          />
+          <circle :cx="proj(activeRouteEnd[0], activeRouteEnd[1]).x" :cy="proj(activeRouteEnd[0], activeRouteEnd[1]).y" r="11" :fill="activeRouteColor" stroke="#fff" stroke-width="2.5" />
+          <text :x="proj(activeRouteEnd[0], activeRouteEnd[1]).x" :y="proj(activeRouteEnd[0], activeRouteEnd[1]).y + 3.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff">终</text>
+        </g>
 
         <!-- 数据模式热力点 -->
         <template v-if="mapMode === 'data'">
@@ -1125,11 +1380,29 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 模式切换 + 实时雷达 / VR 快捷入口 -->
-    <div class="glass-panel cm-map-modes" style="position: absolute; top: 84px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 4px; display: flex; gap: 4px; border-radius: 999px; flex-wrap: nowrap; background: rgba(255,255,255,0.88); backdrop-filter: blur(14px)">
-      <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'explore' }" @click="mapMode = 'explore'">找地方</button>
-      <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'social' }" @click="mapMode = 'social'">看看谁在附近</button>
-      <button type="button" class="glass-nav-btn" :class="{ active: mapMode === 'data' }" @click="mapMode = 'data'">哪儿最热闹</button>
+    <!-- 模式切换 + 实时雷达 / 实景快捷入口（motion-v 弹性滑块） -->
+    <div class="glass-panel cm-map-modes" style="position: absolute; top: 84px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 4px; display: flex; gap: 4px; border-radius: 999px; flex-wrap: nowrap; background: rgba(255,255,255,0.9); backdrop-filter: blur(14px)">
+      <button
+        v-for="mm in ([
+          { id: 'explore', label: '找地方' },
+          { id: 'social', label: '看看谁在附近' },
+          { id: 'data', label: '哪儿最热闹' },
+        ] as const)"
+        :key="mm.id"
+        type="button"
+        class="glass-nav-btn cm-motion-tab-btn"
+        :class="{ active: mapMode === mm.id }"
+        @click="mapMode = mm.id"
+      >
+        <Motion
+          v-if="mapMode === mm.id"
+          as="span"
+          layout-id="map-mode-pill"
+          class="cm-motion-tab-bg-soft"
+          :transition="{ type: 'spring', stiffness: 430, damping: 32 }"
+        />
+        <span style="position: relative; z-index: 1">{{ mm.label }}</span>
+      </button>
       <button
         type="button"
         class="glass-nav-btn"
@@ -1145,9 +1418,63 @@ onUnmounted(() => {
         style="color: #1d4ed8; font-weight: 700"
         @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', selectedPoi?.name || `${city}实景全景`)"
       >
-        VR 实景
+        实景先看
       </button>
     </div>
+
+    <!-- 实时路线规划与自动缩放任务 HUD -->
+    <Motion
+      v-if="routing || activeRouteObj"
+      :initial="{ opacity: 0, y: -10, scale: 0.96 }"
+      :animate="{ opacity: 1, y: 0, scale: 1 }"
+      :transition="{ type: 'spring', stiffness: 400, damping: 30 }"
+      class="glass-panel cm-route-hud"
+    >
+      <span
+        style="width: 8px; height: 8px; border-radius: 50%; flex: none"
+        :style="{ background: routing ? '#2563eb' : activeRouteColor }"
+      />
+      <strong v-if="routing" style="font-size: 12.5px; color: #1d4ed8">正在自动缩放并规划路线…</strong>
+      <template v-else-if="activeRouteObj">
+        <strong style="font-size: 12.5px; color: #0f172a">
+          {{ tripWaypoints.length ? `已串联 ${tripWaypoints.length} 站` : activeRouteObj.label }}
+        </strong>
+        <span v-if="activeRouteObj.distance > 0" style="font-size: 12px; color: var(--ink-secondary)">
+          {{ fmtDist(activeRouteObj.distance) }} · {{ fmtDur(activeRouteObj.duration) }}
+        </span>
+        <template v-if="routes.length > 1">
+          <button
+            v-for="rm in routes"
+            :key="'hud-' + rm.mode"
+            type="button"
+            class="glass-pill"
+            style="padding: 2px 8px; font-size: 11px; font-weight: 700"
+            :style="activeRouteObj.mode === rm.mode ? { background: ROUTE_COLOR[rm.mode], color: '#fff', borderColor: 'transparent' } : {}"
+            @click="showRoute(rm.mode)"
+          >
+            {{ rm.label }}
+          </button>
+        </template>
+        <button
+          type="button"
+          class="glass-pill"
+          style="padding: 2px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px; color: #1d4ed8; font-weight: 700"
+          @click="replayActiveRoute"
+        >
+          <Play :size="11" />
+          <span>演示</span>
+        </button>
+        <button
+          type="button"
+          class="glass-pill"
+          aria-label="清除路线"
+          style="padding: 2px 6px; font-size: 11px; display: inline-flex; align-items: center"
+          @click="clearActiveRoute"
+        >
+          <X :size="12" />
+        </button>
+      </template>
+    </Motion>
 
     <!-- 实时雷达浮层（接入地图中心） -->
     <div
@@ -1239,7 +1566,7 @@ onUnmounted(() => {
       <div v-if="selectedPoi" style="padding: 12px; border-radius: 14px; background: rgba(239, 246, 255, 0.9); display: flex; flex-direction: column; gap: 6px">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
           <strong style="font-size: 14.5px">{{ selectedPoi.name }}</strong>
-          <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" @click="selectedPoi = null; routes = []">收起</button>
+          <button type="button" class="glass-pill" style="padding: 2px 8px; font-size: 11px" @click="selectedPoi = null; clearActiveRoute()">收起</button>
         </div>
         <div style="font-size: 12px; color: var(--ink-secondary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
           <span>{{ selectedPoi.address || selectedPoi.adname }}</span>
@@ -1529,23 +1856,17 @@ onUnmounted(() => {
         align-items: center;
       "
     >
-      <div
+      <Motion
         v-if="companionBubble"
-        class="glass-panel"
-        style="
-          max-width: 220px;
-          padding: 6px 11px;
-          font-size: 11.5px;
-          line-height: 1.45;
-          color: #0f172a;
-          font-weight: 600;
-          margin-bottom: -6px;
-          box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
-          pointer-events: auto;
-        "
+        :key="companionBubble"
+        :initial="{ opacity: 0, y: 6, scale: 0.96 }"
+        :animate="{ opacity: 1, y: 0, scale: 1 }"
+        :transition="{ type: 'spring', stiffness: 420, damping: 28 }"
+        class="glass-panel cm-companion-bubble"
+        :style="companionBubbleStyle"
       >
         {{ companionBubble }}
-      </div>
+      </Motion>
       <div style="pointer-events: auto; position: relative">
         <Avatar3D
           :config="avatarConfig"
@@ -1569,50 +1890,32 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 栖伴动作与语音同步控制条 -->
-    <div
-      class="glass-panel cm-companion-bar"
-      style="
-        position: absolute;
-        bottom: 24px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 28;
-        padding: 5px 10px;
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        border-radius: 999px;
-      "
-    >
-      <span style="font-size: 11.5px; font-weight: 700; color: var(--accent-sapphire); padding: 0 6px 0 4px">栖伴</span>
-      <button type="button" class="glass-nav-btn" style="display: inline-flex; align-items: center; gap: 5px" :class="{ active: companionAction === 'walk' }" @click="selectedPoi ? walkRouteWithCompanion() : strollAround()">
-        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="13" cy="5" r="2" />
-          <path d="M9 21l2.5-6.5L14 17v4M9 11l3-2 3 2.5 3-1" />
-        </svg>
-        <span>巡游</span>
+    <!-- 栖伴动作与语音同步控制条（修复文字重叠并接入 Lucide + motion-v 弹性高亮） -->
+    <div class="glass-panel cm-companion-bar" role="toolbar" aria-label="栖伴动作控制">
+      <span class="cm-companion-badge">栖伴</span>
+      <button type="button" class="glass-nav-btn cm-motion-tab-btn" :class="{ active: companionAction === 'walk' }" @click="selectedPoi ? walkRouteWithCompanion() : strollAround()">
+        <Motion v-if="companionAction === 'walk'" as="span" layout-id="companion-pill" class="cm-motion-tab-bg-soft" :transition="{ type: 'spring', stiffness: 430, damping: 32 }" />
+        <Footprints :size="14" style="position: relative; z-index: 1" />
+        <span style="position: relative; z-index: 1">巡游</span>
       </button>
-      <button type="button" class="glass-nav-btn" style="display: inline-flex; align-items: center; gap: 5px" :class="{ active: companionAction === 'wave' }" @click="triggerCompanionAction('wave', `嗨！我是你的城市栖伴，今天在${city}想去哪儿逛逛？`)">
-        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M7 11V6a1.5 1.5 0 0 1 3 0v4m0-2V4.5a1.5 1.5 0 0 1 3 0V10m0-4.5a1.5 1.5 0 0 1 3 0V12m0-4a1.5 1.5 0 0 1 3 0v5.5a6.5 6.5 0 0 1-13 0V11a1.5 1.5 0 0 1 1-1.4z" />
-        </svg>
-        <span>招手</span>
+      <button type="button" class="glass-nav-btn cm-motion-tab-btn" :class="{ active: companionAction === 'wave' }" @click="triggerCompanionAction('wave', `嗨！我是你的城市栖伴，今天在${city}想去哪儿逛逛？`)">
+        <Motion v-if="companionAction === 'wave'" as="span" layout-id="companion-pill" class="cm-motion-tab-bg-soft" :transition="{ type: 'spring', stiffness: 430, damping: 32 }" />
+        <Hand :size="14" style="position: relative; z-index: 1" />
+        <span style="position: relative; z-index: 1">招手</span>
       </button>
-      <button type="button" class="glass-nav-btn" style="display: inline-flex; align-items: center; gap: 5px" :class="{ active: companionAction === 'point' }" @click="triggerCompanionAction('point', selectedPoi ? `${selectedPoi.name}就在前面不远处，要看看怎么过去吗？` : '点左侧任意一家店，我指给你看怎么走～')">
-        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polygon points="3 11 22 2 13 21 11 13 3 11" />
-        </svg>
-        <span>指路</span>
+      <button type="button" class="glass-nav-btn cm-motion-tab-btn" :class="{ active: companionAction === 'point' }" @click="triggerCompanionAction('point', selectedPoi ? `${selectedPoi.name}就在前面不远处，要看看怎么过去吗？` : '点左侧任意一家店，我指给你看怎么走～')">
+        <Motion v-if="companionAction === 'point'" as="span" layout-id="companion-pill" class="cm-motion-tab-bg-soft" :transition="{ type: 'spring', stiffness: 430, damping: 32 }" />
+        <Navigation :size="14" style="position: relative; z-index: 1" />
+        <span style="position: relative; z-index: 1">指路</span>
       </button>
-      <button type="button" class="glass-nav-btn" style="display: inline-flex; align-items: center; gap: 5px" :class="{ active: companionAction === 'cheer' }" @click="triggerCompanionAction('cheer', `太棒了！又发现一个${city}的好去处！`)">
-        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3l1.9 4.6L19 9.5l-4.2 3.1L16 18l-4-2.8L8 18l1.2-5.4L5 9.5l5.1-1.9L12 3z" />
-        </svg>
-        <span>欢呼</span>
+      <button type="button" class="glass-nav-btn cm-motion-tab-btn" :class="{ active: companionAction === 'cheer' }" @click="triggerCompanionAction('cheer', `太棒了！又发现一个${city}的好去处！`)">
+        <Motion v-if="companionAction === 'cheer'" as="span" layout-id="companion-pill" class="cm-motion-tab-bg-soft" :transition="{ type: 'spring', stiffness: 430, damping: 32 }" />
+        <Sparkles :size="14" style="position: relative; z-index: 1" />
+        <span style="position: relative; z-index: 1">欢呼</span>
       </button>
-      <button v-if="walkingRoute || companionSpeaking" type="button" class="glass-nav-btn" @click="stopCompanionWalk">
-        停下
+      <button v-if="walkingRoute || companionSpeaking" type="button" class="glass-nav-btn" style="color: #be123c" @click="stopCompanionWalk">
+        <Square :size="12" />
+        <span>停下</span>
       </button>
     </div>
   </div>

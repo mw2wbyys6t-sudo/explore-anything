@@ -13,7 +13,9 @@
   "dependencies": {
     "@pixiv/three-vrm": "^3.6.1",
     "@types/three": "^0.187.0",
+    "@vueuse/core": "^15.1.0",
     "lucide-vue-next": "^0.475.0",
+    "motion-v": "^2.15.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",

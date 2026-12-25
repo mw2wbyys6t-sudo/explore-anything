@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MotionConfig } from 'motion-v';
 import { onMounted, ref } from 'vue';
 import { api, getStoredToken, setStoredToken } from './api/client';
 import { v1Api } from './api/v1';
@@ -117,6 +118,7 @@ async function handleLogout() {
 </script>
 
 <template>
+  <MotionConfig reduced-motion="user">
   <LoginPage
     v-if="viewStage === 'login'"
     @authenticated="handleAuthenticated"
@@ -401,4 +403,5 @@ async function handleLogout() {
       {{ toastState.msg }}
     </div>
   </div>
+  </MotionConfig>
 </template>
