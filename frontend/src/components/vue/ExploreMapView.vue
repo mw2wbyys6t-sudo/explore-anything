@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Footprints, Hand, Navigation, Play, Sparkles, Square, X } from 'lucide-vue-next';
+import { Footprints, Hand, Navigation, Sparkles, Square } from 'lucide-vue-next';
 import { Motion } from 'motion-v';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { qianyuApi, v1Api } from '../../api/v1';
@@ -841,18 +841,6 @@ function clearActiveRoute() {
   }
   stopCompanionWalk();
 }
-function replayActiveRoute() {
-  const r = activeRouteObj.value;
-  if (!r?.polyline.length) return;
-  routeAnimKey.value += 1;
-  fitTileBounds(r.polyline);
-  if (routeLine && map) map.setFitView([routeLine], false, [140, 100, 380, 80]);
-  walkPath(
-    r.polyline,
-    selectedPoi.value ? `重新带你看一遍去${selectedPoi.value.name}的路线～` : `正在沿着当前规划路线巡游演示～`,
-    selectedPoi.value ? `已抵达${selectedPoi.value.name}！` : `整条路线演示完毕～`
-  );
-}
 
 // ---------------- 栖伴 · 地图 3D 巡游与动作语音同步 ----------------
 const showMapCompanion = ref(true);
@@ -1477,59 +1465,6 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <!-- 实时路线规划与自动缩放任务 HUD -->
-    <Motion
-      v-if="routing || activeRouteObj"
-      :initial="{ opacity: 0, y: -10, scale: 0.96 }"
-      :animate="{ opacity: 1, y: 0, scale: 1 }"
-      :transition="{ type: 'spring', stiffness: 400, damping: 30 }"
-      class="glass-panel cm-route-hud"
-    >
-      <span
-        style="width: 8px; height: 8px; border-radius: 50%; flex: none"
-        :style="{ background: routing ? '#2563eb' : activeRouteColor }"
-      />
-      <strong v-if="routing" style="font-size: 12.5px; color: #1d4ed8">正在自动缩放并规划路线…</strong>
-      <template v-else-if="activeRouteObj">
-        <strong style="font-size: 12.5px; color: #0f172a">
-          {{ tripWaypoints.length ? `已串联 ${tripWaypoints.length} 站` : activeRouteObj.label }}
-        </strong>
-        <span v-if="activeRouteObj.distance > 0" style="font-size: 12px; color: var(--ink-secondary)">
-          {{ fmtDist(activeRouteObj.distance) }} · {{ fmtDur(activeRouteObj.duration) }}
-        </span>
-        <template v-if="routes.length > 1">
-          <button
-            v-for="rm in routes"
-            :key="'hud-' + rm.mode"
-            type="button"
-            class="glass-pill"
-            style="padding: 2px 8px; font-size: 11px; font-weight: 700"
-            :style="activeRouteObj.mode === rm.mode ? { background: ROUTE_COLOR[rm.mode], color: '#fff', borderColor: 'transparent' } : {}"
-            @click="showRoute(rm.mode)"
-          >
-            {{ rm.label }}
-          </button>
-        </template>
-        <button
-          type="button"
-          class="glass-pill"
-          style="padding: 2px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px; color: #1d4ed8; font-weight: 700"
-          @click="replayActiveRoute"
-        >
-          <Play :size="11" />
-          <span>演示</span>
-        </button>
-        <button
-          type="button"
-          class="glass-pill"
-          aria-label="清除路线"
-          style="padding: 2px 6px; font-size: 11px; display: inline-flex; align-items: center"
-          @click="clearActiveRoute"
-        >
-          <X :size="12" />
-        </button>
-      </template>
-    </Motion>
 
     <!-- 实时雷达浮层（接入地图中心） -->
     <div
