@@ -104,4 +104,8 @@ export function isDeepSeekEnabled(): boolean {
   return state.deepseekApiKey.length > 0;
 }
 
-export const UPLOADS_DIR = path.resolve(__dirname, '../uploads');
+export const UPLOADS_DIR = path.join(
+  process.env.TMPDIR || process.env.TEMP || '/tmp',
+  'citymate',
+  'uploads'
+);

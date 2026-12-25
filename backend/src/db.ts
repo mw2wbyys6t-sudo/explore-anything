@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from './sqliteCompat.js';
 import type {
   CollectionRecord,
   CommercialReportRecord,
@@ -13,7 +13,11 @@ import type {
 import { initCityMateSchema } from './citymateDb.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const defaultDbPath = path.resolve(__dirname, '../data/explore.db');
+const defaultDbPath = path.join(
+  process.env.TMPDIR || process.env.TEMP || '/tmp',
+  'citymate',
+  'explore.db'
+);
 
 let dbInstance: DatabaseSync | null = null;
 
