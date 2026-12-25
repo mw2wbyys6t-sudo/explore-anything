@@ -332,6 +332,13 @@ function selectPoi(p: UnifiedPoi) {
   selectedPoi.value = p;
   aoiInfo.value = null;
   routes.value = [];
+  tripWaypoints.value = [];
+  activeRoute.value = null;
+  if (routeLine && map) {
+    map.remove(routeLine);
+    routeLine = null;
+  }
+  fitTileBounds([[p.lng, p.lat]], { maxZoom: Math.max(tileZoom.value, 14) });
   map?.setZoomAndCenter(16, [p.lng, p.lat]);
 }
 
@@ -948,15 +955,26 @@ function walkPath(points: Array<[number, number]>, startLine: string, endLine: s
     onEnd: () => { companionSpeaking.value = false; },
   });
 
+  // Precompute cumulative arc-length so companion walks at steady speed on curves & straight roads
+  const cumLen: number[] = [0];
+  for (let k = 1; k < points.length; k++) {
+    const seg = Math.hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]);
+    cumLen.push(cumLen[k - 1] + seg);
+  }
+  const totalLen = cumLen[cumLen.length - 1] || 1;
+
   const t0 = performance.now();
   const step = (now: number) => {
     const progress = Math.min(1, (now - t0) / durationMs);
-    const exactIdx = progress * (points.length - 1);
-    const i = Math.min(points.length - 2, Math.floor(exactIdx));
-    const frac = exactIdx - i;
+    const targetDist = progress * totalLen;
+    let i = 0;
+    while (i < points.length - 2 && cumLen[i + 1] < targetDist) i++;
+    const segLen = Math.max(1e-9, cumLen[i + 1] - cumLen[i]);
+    const frac = Math.min(1, Math.max(0, (targetDist - cumLen[i]) / segLen));
     const [lng1, lat1] = points[i];
     const [lng2, lat2] = points[i + 1];
-    companionFacing.value = lng2 - lng1 > 0.00005 ? 'right' : lng2 - lng1 < -0.00005 ? 'left' : 'front';
+    const dLng = lng2 - lng1;
+    companionFacing.value = dLng > 0.00002 ? 'right' : dLng < -0.00002 ? 'left' : 'front';
     companionPos.value = {
       lng: lng1 + (lng2 - lng1) * frac,
       lat: lat1 + (lat2 - lat1) * frac,
@@ -975,6 +993,11 @@ function walkPath(points: Array<[number, number]>, startLine: string, endLine: s
         onEnd: () => {
           companionSpeaking.value = false;
           companionAction.value = 'wave';
+          setTimeout(() => {
+            if (!walkingRoute.value && companionAction.value === 'wave') {
+              companionAction.value = 'idle';
+            }
+          }, 2600);
         },
       });
     }
@@ -1022,18 +1045,50 @@ function strollAround() {
   );
 }
 
-function applyFocusTarget() {
+async function applyFocusTarget() {
   const ft = props.focusTarget;
   if (!ft) return;
   if (ft.routeStops && ft.routeStops.length >= 2) {
-    const pts: Array<[number, number]> = ft.routeStops.map((s) => [s.lng, s.lat]);
-    tripWaypoints.value = ft.routeStops;
+    const stops = ft.routeStops;
+    const fallbackPts: Array<[number, number]> = stops.map((s) => [s.lng, s.lat]);
+    tripWaypoints.value = stops;
+    routing.value = true;
+    fitTileBounds(fallbackPts, { maxZoom: 15 });
+
+    // Fetch real street polylines between consecutive stops concurrently
+    const segResults = await Promise.all(
+      stops.slice(0, -1).map((st, idx) => {
+        const nxt = stops[idx + 1];
+        return v1Api
+          .planRoute(st.lng, st.lat, nxt.lng, nxt.lat, 'bicycling', ft.city || props.city)
+          .catch(() => null);
+      })
+    );
+    let stitched: Array<[number, number]> = [];
+    let totalDist = 0;
+    let totalDur = 0;
+    for (let idx = 0; idx < stops.length - 1; idx++) {
+      const seg = segResults[idx]?.route;
+      if (seg?.polyline?.length && seg.polyline.length >= 2) {
+        stitched = stitched.concat(idx === 0 ? seg.polyline : seg.polyline.slice(1));
+        totalDist += seg.distance || 0;
+        totalDur += seg.duration || 0;
+      } else {
+        const pair: Array<[number, number]> = [
+          [stops[idx].lng, stops[idx].lat],
+          [stops[idx + 1].lng, stops[idx + 1].lat],
+        ];
+        stitched = stitched.concat(idx === 0 ? pair : pair.slice(1));
+      }
+    }
+    const pts = stitched.length >= 2 ? stitched : fallbackPts;
+    routing.value = false;
     routes.value = [
       {
         mode: 'transit',
-        label: `串联 ${ft.routeStops.length} 站`,
-        distance: 0,
-        duration: 0,
+        label: `串联 ${stops.length} 站`,
+        distance: totalDist,
+        duration: totalDur,
         polyline: pts,
       },
     ];
@@ -1060,9 +1115,9 @@ function applyFocusTarget() {
     }
     walkPath(
       pts,
-      `已串联 ${ft.routeStops.length} 个行程站点，跟我一起按路线逛一圈吧～`,
-      `全程 ${ft.routeStops.length} 站走完啦，祝你在${ft.city}玩得开心！`,
-      7500
+      `已沿真实街区串联 ${stops.length} 个行程站点，跟我一起走一遍吧～`,
+      `全程 ${stops.length} 站走完啦，祝你在${ft.city}玩得开心！`,
+      7800
     );
   } else if (typeof ft.lng === 'number' && typeof ft.lat === 'number') {
     tripWaypoints.value = [];
@@ -1376,7 +1431,7 @@ onUnmounted(() => {
         <span>实景街道底图</span>
         <button type="button" class="glass-btn-secondary" style="padding: 2px 8px; font-size: 13px; font-weight: 700" @click="zoomTiles(1)">+</button>
         <button type="button" class="glass-btn-secondary" style="padding: 2px 8px; font-size: 13px; font-weight: 700" @click="zoomTiles(-1)">-</button>
-        <button type="button" class="glass-btn-secondary" style="padding: 2px 9px; font-size: 11.5px" @click="retryMap">切换 JS 底图</button>
+        <button v-if="config?.amapJsConfigured" type="button" class="glass-btn-secondary" style="padding: 2px 9px; font-size: 11.5px" @click="retryMap">切换底图</button>
       </div>
     </div>
 
@@ -1493,8 +1548,8 @@ onUnmounted(() => {
         :compact="true"
         @open-vr="(sid, t) => emit('openVr', sid, t)"
         @open-activity="(id) => emit('openActivity', id)"
-        @open-on-map="(loc) => { center = { lng: loc.lng, lat: loc.lat }; map?.setCenter([loc.lng, loc.lat]); showRadarOverlay = false; }"
-        @greet-user="(b) => { center = { lng: b.lng, lat: b.lat }; map?.setCenter([b.lng, b.lat]); }"
+        @open-on-map="(loc) => { center = { lng: loc.lng, lat: loc.lat }; fitTileBounds([[loc.lng, loc.lat]], { maxZoom: 15 }); map?.setCenter([loc.lng, loc.lat]); showRadarOverlay = false; }"
+        @greet-user="(b) => { center = { lng: b.lng, lat: b.lat }; fitTileBounds([[b.lng, b.lat]], { maxZoom: 15 }); map?.setCenter([b.lng, b.lat]); }"
         @require-login="emit('requireLogin')"
       />
     </div>
@@ -1818,12 +1873,12 @@ onUnmounted(() => {
     <!-- 社交模式：地图上的形象 -->
     <div v-if="mapMode === 'social'" style="position: absolute; inset: 0; pointer-events: none; z-index: 15">
       <div
-        v-for="(u, idx) in mapUsers.slice(0, 6)"
+        v-for="u in mapUsers.slice(0, 8)"
         :key="u.userId"
         :style="{
           position: 'absolute',
-          left: `${Math.min(72, Math.max(32, 48 + (u.lng - center.lng) * 500 + (idx % 2 === 0 ? -5 : 5)))}%`,
-          top: `${Math.min(75, Math.max(25, 48 + (center.lat - u.lat) * 500))}%`,
+          left: `${proj(u.lng, u.lat).x}px`,
+          top: `${proj(u.lng, u.lat).y}px`,
           transform: 'translate(-50%, -50%)',
           pointerEvents: 'auto',
           display: 'flex',
@@ -1832,7 +1887,7 @@ onUnmounted(() => {
           gap: '4px',
           cursor: 'pointer',
         }"
-        @click="map?.setCenter([u.lng, u.lat])"
+        @click="fitTileBounds([[u.lng, u.lat]], { maxZoom: 15 }); map?.setCenter([u.lng, u.lat])"
       >
         <div style="border-radius: 50%; padding: 3px; background: rgba(255,255,255,0.92); border: 2px solid #2563eb; box-shadow: 0 8px 24px rgba(37,99,235,0.28)">
           <AnimeAvatar :config="u.avatarConfig" :size="48" />

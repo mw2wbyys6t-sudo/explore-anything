@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 import { UPLOADS_DIR, getConfig, isDeepSeekEnabled, isQianyuEnabled } from '../config.js';
 import { QIANYU_CAPABILITIES } from '../amap/qianyuClient.js';
 import { qianyuRouter } from './qianyu.js';
@@ -88,8 +90,23 @@ function requireAuth(req: Request, res: Response): number | null {
   return req.user.id;
 }
 
+const CITY_FALLBACK_CENTERS: Record<string, { lng: number; lat: number }> = {
+  杭州: { lng: 120.1551, lat: 30.2588 },
+  上海: { lng: 121.4737, lat: 31.2304 },
+  北京: { lng: 116.4074, lat: 39.9042 },
+  成都: { lng: 104.0668, lat: 30.5728 },
+  广州: { lng: 113.2644, lat: 23.1291 },
+  深圳: { lng: 114.0579, lat: 22.5431 },
+};
+
 export function createV1Router(): Router {
   const router = Router();
+  const authLimiter = createRateLimiter({ name: 'auth', windowMs: 5 * 60_000, max: 20, message: '登录或注册过于频繁，请稍后再试' });
+  const chatLimiter = createRateLimiter({ name: 'agent_chat', windowMs: 60_000, max: 24, message: '对话太快啦，稍等片刻再继续问我' });
+  const searchLimiter = createRateLimiter({ name: 'web_search', windowMs: 60_000, max: 20, message: '搜索请求过于频繁，请稍后再试' });
+  const reasoningLimiter = createRateLimiter({ name: 'reasoning', windowMs: 60_000, max: 10, message: '探索分析请求过于频繁，请稍候再试' });
+  const analysisLimiter = createRateLimiter({ name: 'analysis', windowMs: 60_000, max: 24, message: '分析请求过于频繁，请稍后再试' });
+  const ttsLimiter = createRateLimiter({ name: 'tts', windowMs: 60_000, max: 35, message: '语音播报请求过于频繁，请稍后再试' });
 
   router.use('/admin', (req, res, next) => {
     if (!requireAuth(req, res)) return;
@@ -101,7 +118,7 @@ export function createV1Router(): Router {
   });
 
   // ================== Auth ==================
-  router.post('/auth/register', (req, res) => {
+  router.post('/auth/register', authLimiter, (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const displayName = String(req.body?.displayName || '').trim();
@@ -141,7 +158,7 @@ export function createV1Router(): Router {
     res.status(201).json({ token, user: getUserFullProfile(user.id) });
   });
 
-  router.post('/auth/login', (req, res) => {
+  router.post('/auth/login', authLimiter, (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const found = findUserRecordByEmail(email);
@@ -674,8 +691,8 @@ export function createV1Router(): Router {
     if (!uid) return;
     const tripId = Number(req.params.id);
     const db = getDb();
-    const trip = db.prepare('SELECT id, user_id FROM trips WHERE id = ?').get(tripId) as
-      | { id: number; user_id: number }
+    const trip = db.prepare('SELECT id, user_id, city FROM trips WHERE id = ?').get(tripId) as
+      | { id: number; user_id: number; city?: string }
       | undefined;
     if (!trip || trip.user_id !== uid) {
       res.status(404).json({ error: '行程不存在' });
@@ -693,8 +710,8 @@ export function createV1Router(): Router {
       String(b.name || '未命名地点'),
       String(b.address || ''),
       String(b.category || '景点'),
-      Number(b.lng || 120.1551),
-      Number(b.lat || 30.2588),
+      Number(b.lng || (CITY_FALLBACK_CENTERS[trip.city || '杭州']?.lng ?? 120.1551)),
+      Number(b.lat || (CITY_FALLBACK_CENTERS[trip.city || '杭州']?.lat ?? 30.2588)),
       Number(b.estimatedCost || 0),
       Number(b.durationMinutes || 90),
       String(b.note || ''),
@@ -731,7 +748,7 @@ export function createV1Router(): Router {
     res.json(result);
   });
 
-  router.post('/agent/chat', async (req, res) => {
+  router.post('/agent/chat', chatLimiter, async (req, res) => {
     const message = String(req.body?.message || '').trim();
     if (!message) {
       res.status(400).json({ error: '请输入旅行或探索需求' });
@@ -1215,7 +1232,7 @@ export function createV1Router(): Router {
       res.status(409).json({ error: '该优惠券已领完' });
       return;
     }
-    const code = `CM-${String(couponId).padStart(2, '0')}${String(uid).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const code = `CM-${String(couponId).padStart(2, '0')}${String(uid).padStart(2, '0')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const now = new Date().toISOString();
     db.prepare('INSERT INTO coupon_claims (coupon_id, user_id, code, claimed_at) VALUES (?, ?, ?, ?)').run(couponId, uid, code, now);
     db.prepare('UPDATE coupons SET claimed_count = claimed_count + 1 WHERE id = ?').run(couponId);
@@ -1512,7 +1529,7 @@ export function createV1Router(): Router {
   });
 
   // ================== Neural Voice TTS ==================
-  router.get('/voice/tts', async (req, res) => {
+  router.get('/voice/tts', ttsLimiter, async (req, res) => {
     const text = String(req.query.text || '').trim();
     const timbre = String(req.query.timbre || 'shaonv');
     if (!text) {
@@ -1529,7 +1546,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/voice/tts', async (req, res) => {
+  router.post('/voice/tts', ttsLimiter, async (req, res) => {
     const text = String(req.body?.text || '').trim();
     const timbre = String(req.body?.timbre || 'shaonv');
     if (!text) {
@@ -1588,7 +1605,7 @@ export function createV1Router(): Router {
   });
 
   // ================== Comprehensive Analysis & Personalized Recommendations ==================
-  router.post('/analysis/comprehensive', async (req, res) => {
+  router.post('/analysis/comprehensive', analysisLimiter, async (req, res) => {
     try {
       const b = req.body || {};
       const report = await runComprehensiveAnalysis({
@@ -1600,7 +1617,8 @@ export function createV1Router(): Router {
       });
       res.json({ report });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : '全维分析失败' });
+      console.error('[api] comprehensive analysis error:', err);
+      res.status(500).json({ error: '分析服务暂时繁忙，请稍后再试' });
     }
   });
 
@@ -1619,7 +1637,8 @@ export function createV1Router(): Router {
       });
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : '个性化推荐生成失败' });
+      console.error('[api] personalized rec error:', err);
+      res.status(500).json({ error: '推荐服务暂时繁忙，请稍后再试' });
     }
   });
 
@@ -1833,7 +1852,7 @@ export function createV1Router(): Router {
     res.json({ sources: listSearchSources() });
   });
 
-  router.post('/search/web', async (req, res) => {
+  router.post('/search/web', searchLimiter, async (req, res) => {
     const b = req.body || {};
     const query = String(b.query || '').trim();
     if (!query || query.length > 300) {
@@ -1843,16 +1862,17 @@ export function createV1Router(): Router {
     const city = typeof b.city === 'string' && b.city.trim() ? b.city.trim() : undefined;
     const sources = Array.isArray(b.sources) ? b.sources.map((x: unknown) => String(x)).filter(Boolean) : undefined;
     const limit = Number(b.limit) || 18;
-    const bypassCache = Boolean(b.bypassCache);
+    const bypassCache = Boolean(b.bypassCache && req.user?.id);
     try {
       const search = await runMetaWebSearch({ query, city, sources, limit, bypassCache });
       res.json({ search });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : '联网检索失败' });
+      console.error('[api] web search error:', err);
+      res.status(500).json({ error: '检索服务暂时繁忙，请稍后再试' });
     }
   });
 
-  router.post('/reasoning/explore', async (req, res) => {
+  router.post('/reasoning/explore', reasoningLimiter, async (req, res) => {
     const b = req.body || {};
     const query = String(b.query || '').trim();
     if (!query || query.length > 600) {
@@ -1876,7 +1896,8 @@ export function createV1Router(): Router {
       });
       res.json({ result });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : '推理引擎运行失败' });
+      console.error('[api] reasoning explore error:', err);
+      res.status(500).json({ error: '探索分析暂时繁忙，请稍后再试' });
     }
   });
 

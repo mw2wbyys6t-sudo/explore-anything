@@ -60,36 +60,36 @@ const LIGHTING_THEMES = {
     hemiSky: '#FFFFFF',
     hemiGround: '#CBD5E1',
     keyColor: '#FFFDF7',
-    keyIntensity: 1.55,
+    keyIntensity: 0.92,
     rimColor: '#60A5FA',
-    rimIntensity: 1.15,
+    rimIntensity: 0.58,
     bgCss: 'radial-gradient(circle at 32% 24%, #ffffff 0%, #e0f2fe 58%, #cbd5e1 100%)',
   },
   sakura: {
     hemiSky: '#FFF1F2',
     hemiGround: '#FBCFE8',
     keyColor: '#FFF5F7',
-    keyIntensity: 1.5,
+    keyIntensity: 0.9,
     rimColor: '#F472B6',
-    rimIntensity: 1.15,
+    rimIntensity: 0.58,
     bgCss: 'radial-gradient(circle at 35% 25%, #ffffff 0%, #fce7f3 58%, #fbcfe8 100%)',
   },
   sunset: {
     hemiSky: '#FEF3C7',
     hemiGround: '#FDBA74',
     keyColor: '#FFE4B5',
-    keyIntensity: 1.65,
+    keyIntensity: 0.96,
     rimColor: '#FB923C',
-    rimIntensity: 1.2,
+    rimIntensity: 0.62,
     bgCss: 'radial-gradient(circle at 35% 25%, #fffbeb 0%, #fef3c7 55%, #fed7aa 100%)',
   },
   cyber: {
     hemiSky: '#E0E7FF',
     hemiGround: '#1E1B4B',
     keyColor: '#E0F2FE',
-    keyIntensity: 1.45,
+    keyIntensity: 0.88,
     rimColor: '#38BDF8',
-    rimIntensity: 1.45,
+    rimIntensity: 0.82,
     bgCss: 'radial-gradient(circle at 35% 25%, #1e293b 0%, #0f172a 65%, #1e1b4b 100%)',
   },
 } as const;
@@ -154,8 +154,8 @@ function updateCameraFraming() {
 
   const halfFovTan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   if (effectiveView.value === 'full') {
-    const dist = (height * 0.62) / halfFovTan;
-    const targetY = footY + height * 0.49;
+    const dist = (height * 0.69) / halfFovTan;
+    const targetY = footY + height * 0.53;
     camera.position.set(cx + dist * 0.06, targetY + height * 0.03, cz + dist);
     controls.target.set(cx, targetY, cz);
   } else {
@@ -220,7 +220,7 @@ async function loadVrmModel() {
     scene.add(vrm.scene);
 
     // Pose naturally out of T-pose immediately
-    applyNaturalPose(vrm, 0);
+    applyNaturalPose(vrm, 0, 1);
     updateCameraFraming();
     loading.value = false;
   } catch (err) {
@@ -242,118 +242,214 @@ function setRot(node: THREE.Object3D | null, tx: number, ty: number, tz: number,
   node.rotation.z = lerpVal(node.rotation.z, tz, alpha);
 }
 
-function applyNaturalPose(vrm: VRM, t: number) {
+function dampAlpha(rate: number, dt: number) {
+  return 1 - Math.exp(-rate * Math.max(0.004, dt));
+}
+
+function applyNaturalPose(vrm: VRM, t: number, dt = 0.016) {
   const h = vrm.humanoid;
   if (!h) return;
 
   const hips = h.getNormalizedBoneNode('hips');
+  const spine = h.getNormalizedBoneNode('spine');
+  const chest = h.getNormalizedBoneNode('chest');
+  const upperChest = h.getNormalizedBoneNode('upperChest');
+  const neck = h.getNormalizedBoneNode('neck');
+  const head = h.getNormalizedBoneNode('head');
+
+  const leftShoulder = h.getNormalizedBoneNode('leftShoulder');
+  const rightShoulder = h.getNormalizedBoneNode('rightShoulder');
   const leftUpper = h.getNormalizedBoneNode('leftUpperArm');
   const rightUpper = h.getNormalizedBoneNode('rightUpperArm');
   const leftLower = h.getNormalizedBoneNode('leftLowerArm');
   const rightLower = h.getNormalizedBoneNode('rightLowerArm');
+  const leftHand = h.getNormalizedBoneNode('leftHand');
+  const rightHand = h.getNormalizedBoneNode('rightHand');
+
   const leftUpperLeg = h.getNormalizedBoneNode('leftUpperLeg');
   const rightUpperLeg = h.getNormalizedBoneNode('rightUpperLeg');
   const leftLowerLeg = h.getNormalizedBoneNode('leftLowerLeg');
   const rightLowerLeg = h.getNormalizedBoneNode('rightLowerLeg');
   const leftFoot = h.getNormalizedBoneNode('leftFoot');
   const rightFoot = h.getNormalizedBoneNode('rightFoot');
-  const spine = h.getNormalizedBoneNode('spine');
-  const chest = h.getNormalizedBoneNode('chest');
-  const neck = h.getNormalizedBoneNode('neck');
-  const head = h.getNormalizedBoneNode('head');
 
-  const breathe = Math.sin(t * 1.8);
+  const breathe = Math.sin(t * 1.9);
   const act = props.action || 'idle';
+  const aFast = dampAlpha(12, dt);
+  const aMed = dampAlpha(8.5, dt);
+  const aSoft = dampAlpha(6.5, dt);
 
   // Smoothly face direction relative to model's calibrated front-facing yaw
   const yawOffset = props.facing === 'right' ? 0.52 : props.facing === 'left' ? -0.52 : 0;
-  vrm.scene.rotation.y = lerpVal(vrm.scene.rotation.y, vrmBaseYaw + yawOffset, 0.14);
+  vrm.scene.rotation.y = lerpVal(vrm.scene.rotation.y, vrmBaseYaw + yawOffset, aMed);
+
+  // VRM 0.x normalized bone axes (after rotateVRM0 -> facing +Z in world):
+  // - leftUpperArm  (+Z = down ~+1.26, -Z = raised overhead ~-0.95)
+  // - rightUpperArm (-Z = down ~-1.26, +Z = raised overhead ~+0.95)
+  // - Upper legs    (+X = swing forward, -X = swing back)
+  // - Lower legs    (-X = bend knee backward naturally, never positive)
 
   if (act === 'walk') {
-    const stride = Math.sin(t * 6.4);
-    const cosStride = Math.cos(t * 6.4);
-    if (hips) hips.position.y = lerpVal(hips.position.y, hipsBaseY + Math.abs(stride) * 0.032, 0.25);
-    setRot(hips, 0.02, stride * 0.07, stride * 0.028, 0.2);
+    const phase = t * 6.8;
+    const stride = Math.sin(phase);
+    const cosStride = Math.cos(phase);
+    const leftSwing = Math.max(0, stride);
+    const rightSwing = Math.max(0, -stride);
+    const bounce = Math.abs(cosStride) * 0.028;
 
-    setRot(leftUpperLeg, stride * 0.44, 0, 0.02, 0.22);
-    setRot(rightUpperLeg, -stride * 0.44, 0, -0.02, 0.22);
-    setRot(leftLowerLeg, Math.max(0.06, -stride * 0.48), 0, 0, 0.22);
-    setRot(rightLowerLeg, Math.max(0.06, stride * 0.48), 0, 0, 0.22);
-    setRot(leftFoot, cosStride * 0.18, 0, 0, 0.2);
-    setRot(rightFoot, -cosStride * 0.18, 0, 0, 0.2);
+    if (hips) hips.position.y = lerpVal(hips.position.y, hipsBaseY + bounce, aFast);
+    setRot(hips, -0.025, stride * 0.085, stride * 0.032, aFast);
 
-    setRot(leftUpper, -stride * 0.34, 0, 1.18, 0.2);
-    setRot(rightUpper, stride * 0.34, 0, -1.18, 0.2);
-    setRot(leftLower, -0.32, 0.24, 0.06, 0.2);
-    setRot(rightLower, -0.32, -0.24, -0.06, 0.2);
+    // Legs & anatomically backward-bending knees
+    setRot(leftUpperLeg, stride * 0.42, 0, 0.025, aFast);
+    setRot(rightUpperLeg, -stride * 0.42, 0, -0.025, aFast);
+    setRot(leftLowerLeg, -(0.06 + rightSwing * 0.46 + Math.max(0, -cosStride) * 0.2), 0, 0, aFast);
+    setRot(rightLowerLeg, -(0.06 + leftSwing * 0.46 + Math.max(0, cosStride) * 0.2), 0, 0, aFast);
+    setRot(leftFoot, cosStride * 0.16, 0, 0, aFast);
+    setRot(rightFoot, -cosStride * 0.16, 0, 0, aFast);
 
-    setRot(spine, 0.04, -stride * 0.05, 0, 0.18);
-    setRot(chest, 0.02, -stride * 0.06, 0, 0.18);
-    setRot(neck, 0, stride * 0.03, 0, 0.16);
-    setRot(head, props.speaking ? Math.sin(t * 4.5) * 0.04 : 0.02, 0, Math.sin(t * 3.2) * 0.03, 0.16);
-    return;
-  }
+    // Opposite natural arm swing with relaxed shoulders & softly bent elbows
+    setRot(leftShoulder, 0, -stride * 0.05, 0.05, aMed);
+    setRot(rightShoulder, 0, stride * 0.05, -0.05, aMed);
+    setRot(leftUpper, -stride * 0.36 + 0.04, 0, 1.24, aFast);
+    setRot(rightUpper, stride * 0.36 + 0.04, 0, -1.24, aFast);
+    setRot(leftLower, 0.12, -0.26 - Math.max(0, -stride) * 0.24, -0.05, aFast);
+    setRot(rightLower, 0.12, 0.26 + Math.max(0, stride) * 0.24, 0.05, aFast);
+    setRot(leftHand, 0, 0, -0.06, aMed);
+    setRot(rightHand, 0, 0, 0.06, aMed);
 
-  // Non-walk baseline leg/hip posture (smoothly settle)
-  if (hips) hips.position.y = lerpVal(hips.position.y, hipsBaseY + (act === 'cheer' ? Math.abs(Math.sin(t * 6.8)) * 0.04 : 0), 0.18);
-  setRot(hips, 0, 0, act === 'idle' ? Math.sin(t * 0.75) * 0.022 : 0, 0.12);
-  setRot(leftUpperLeg, 0, 0, 0.02, 0.15);
-  setRot(rightUpperLeg, 0, 0, -0.02, 0.15);
-  setRot(leftLowerLeg, 0, 0, 0, 0.15);
-  setRot(rightLowerLeg, 0, 0, 0, 0.15);
-  setRot(leftFoot, 0, 0, 0, 0.15);
-  setRot(rightFoot, 0, 0, 0, 0.15);
-
-  if (act === 'wave') {
-    setRot(leftUpper, 0.08, 0, 1.2 + breathe * 0.02, 0.16);
-    setRot(leftLower, -0.18, 0.16, 0.05, 0.16);
-    setRot(rightUpper, -0.26, 0, -0.34, 0.18);
-    setRot(rightLower, -0.22, -0.18, -0.84 + Math.sin(t * 7.5) * 0.32, 0.22);
-    setRot(spine, breathe * 0.016, 0.04, -0.03, 0.15);
-    setRot(chest, breathe * 0.015, 0.04, 0, 0.15);
-    setRot(neck, 0, -0.04, 0.03, 0.15);
-    setRot(head, -0.03, -0.04, 0.08 + Math.sin(t * 3.0) * 0.035, 0.15);
-    return;
-  }
-
-  if (act === 'point') {
-    setRot(leftUpper, 0.08, 0, 1.2, 0.16);
-    setRot(leftLower, -0.2, 0.18, 0.05, 0.16);
-    setRot(rightUpper, -0.92 + Math.sin(t * 2.6) * 0.035, 0, -0.9, 0.18);
-    setRot(rightLower, -0.14, -0.12, -0.05, 0.18);
-    setRot(spine, 0.03, -0.1, 0, 0.15);
-    setRot(chest, 0.02, -0.08, 0, 0.15);
-    setRot(neck, 0, -0.08, 0, 0.15);
-    setRot(head, 0.02, -0.12, 0.02, 0.15);
+    // Counter-rotating torso & energetic head bob
+    setRot(spine, -0.03, -stride * 0.055, -stride * 0.018, aMed);
+    setRot(chest, -0.02, -stride * 0.065, 0, aMed);
+    setRot(upperChest, 0, -stride * 0.04, 0, aMed);
+    setRot(neck, 0.015, stride * 0.035, 0, aMed);
+    setRot(head, props.speaking ? Math.sin(t * 4.6) * 0.045 : -0.02 + Math.abs(cosStride) * 0.025, 0, Math.sin(phase * 0.5) * 0.032, aMed);
     return;
   }
 
   if (act === 'cheer') {
-    setRot(leftUpper, -0.4, 0, 0.28 + Math.sin(t * 6.8) * 0.14, 0.2);
-    setRot(rightUpper, -0.4, 0, -0.28 - Math.sin(t * 6.8) * 0.14, 0.2);
-    setRot(leftLower, -0.18, 0.1, 0.24, 0.2);
-    setRot(rightLower, -0.18, -0.1, -0.24, 0.2);
-    setRot(spine, -0.03, 0, 0, 0.18);
-    setRot(chest, -0.03, 0, 0, 0.18);
-    setRot(neck, -0.02, 0, 0, 0.16);
-    setRot(head, -0.05, 0, Math.sin(t * 5.6) * 0.055, 0.16);
+    const hopPhase = t * 6.4;
+    const rawHop = Math.sin(hopPhase);
+    const hop = Math.max(0, rawHop) * 0.058;
+    const kneeSquat = rawHop < 0 ? Math.abs(rawHop) * 0.18 : 0.04;
+    const sway = Math.sin(t * 6.4);
+
+    if (hips) hips.position.y = lerpVal(hips.position.y, hipsBaseY + hop - kneeSquat * 0.05, aFast);
+    setRot(hips, -0.02, sway * 0.05, sway * 0.04, aFast);
+
+    // Subtle celebratory bounce in legs
+    setRot(leftUpperLeg, kneeSquat * 0.65, 0, 0.055, aFast);
+    setRot(rightUpperLeg, kneeSquat * 0.65, 0, -0.055, aFast);
+    setRot(leftLowerLeg, -kneeSquat * 1.25, 0, 0, aFast);
+    setRot(rightLowerLeg, -kneeSquat * 1.25, 0, 0, aFast);
+    setRot(leftFoot, kneeSquat * 0.45, 0, 0, aFast);
+    setRot(rightFoot, kneeSquat * 0.45, 0, 0, aFast);
+
+    // Both arms raised high overhead in joyful V-cheer!
+    setRot(leftShoulder, 0, 0, -0.18, aFast);
+    setRot(rightShoulder, 0, 0, 0.18, aFast);
+    setRot(leftUpper, 0.16, -0.18, -0.94 + sway * 0.12, aFast);
+    setRot(rightUpper, 0.16, 0.18, 0.94 + sway * 0.12, aFast);
+    setRot(leftLower, 0.12, -0.34, -0.32 - Math.abs(sway) * 0.1, aFast);
+    setRot(rightLower, 0.12, 0.34, 0.32 + Math.abs(sway) * 0.1, aFast);
+    setRot(leftHand, 0.08, 0, -0.18 + sway * 0.16, aFast);
+    setRot(rightHand, 0.08, 0, 0.18 + sway * 0.16, aFast);
+
+    setRot(spine, 0.04, 0, -sway * 0.03, aMed);
+    setRot(chest, 0.04, 0, 0, aMed);
+    setRot(upperChest, 0.03, 0, 0, aMed);
+    setRot(neck, 0.03, 0, 0, aMed);
+    setRot(head, 0.04 + Math.sin(hopPhase) * 0.03, 0, sway * 0.065, aMed);
     return;
   }
 
-  // Relaxed idle + natural speaking-synced gestures
-  setRot(leftUpper, props.speaking ? -0.08 + Math.cos(t * 3.0) * 0.05 : 0.07, 0, 1.2 + breathe * 0.02, 0.12);
-  setRot(rightUpper, props.speaking ? -0.18 + Math.sin(t * 3.8) * 0.08 : 0.07, 0, -1.2 - breathe * 0.02, 0.12);
-  setRot(leftLower, -0.18, 0.16, 0.05, 0.12);
-  setRot(rightLower, props.speaking ? -0.28 : -0.18, props.speaking ? -0.32 + Math.sin(t * 4.2) * 0.09 : -0.16, -0.05, 0.14);
-  setRot(spine, breathe * 0.014, 0, -Math.sin(t * 0.75) * 0.015, 0.12);
-  setRot(chest, breathe * 0.016, 0, 0, 0.12);
-  setRot(neck, 0, Math.sin(t * 0.65) * 0.045, 0, 0.12);
+  // Grounded graceful standing base for wave, point, and idle
+  const idleSway = Math.sin(t * 0.85);
+  if (hips) hips.position.y = lerpVal(hips.position.y, hipsBaseY + breathe * 0.004, aSoft);
+  setRot(hips, 0, act === 'point' ? -0.1 : idleSway * 0.025, act === 'idle' ? idleSway * 0.026 : 0.015, aSoft);
+  setRot(leftUpperLeg, 0.01, 0, 0.032, aSoft);
+  setRot(rightUpperLeg, -0.015, 0, -0.032, aSoft);
+  setRot(leftLowerLeg, -0.025, 0, 0, aSoft);
+  setRot(rightLowerLeg, -0.02, 0, 0, aSoft);
+  setRot(leftFoot, 0.015, 0, 0, aSoft);
+  setRot(rightFoot, 0.015, 0, 0, aSoft);
+
+  if (act === 'wave') {
+    const waveOsc = Math.sin(t * 7.8);
+    // Left arm relaxed naturally at side
+    setRot(leftShoulder, 0, 0, 0.06, aMed);
+    setRot(leftUpper, 0.06, -0.04, 1.28 + breathe * 0.02, aMed);
+    setRot(leftLower, 0.08, -0.22, -0.06, aMed);
+    setRot(leftHand, 0, 0, -0.08, aMed);
+
+    // Right arm lifted cheerfully beside cheek & waving side to side
+    setRot(rightShoulder, 0, 0.08, 0.16, aFast);
+    setRot(rightUpper, 0.34, 0.24, 0.56 + breathe * 0.03, aFast);
+    setRot(rightLower, 0.22, 0.26, 1.18 + waveOsc * 0.34, aFast);
+    setRot(rightHand, 0.06, 0, 0.12 + waveOsc * 0.22, aFast);
+
+    setRot(spine, -0.015, 0.05, -0.03, aMed);
+    setRot(chest, -0.01, 0.05, -0.02, aMed);
+    setRot(upperChest, 0, 0.03, 0, aMed);
+    setRot(neck, 0, -0.04, 0.04, aMed);
+    setRot(head, -0.02, -0.04, 0.095 + Math.sin(t * 3.2) * 0.035, aMed);
+    return;
+  }
+
+  if (act === 'point') {
+    const pulse = Math.sin(t * 3.2);
+    // Left hand gracefully near waist
+    setRot(leftShoulder, 0, 0, 0.06, aMed);
+    setRot(leftUpper, 0.08, -0.08, 1.16, aMed);
+    setRot(leftLower, 0.1, -0.58, -0.18, aMed);
+    setRot(leftHand, 0, 0, -0.12, aMed);
+
+    // Right arm extended gracefully forward-right guiding the way
+    setRot(rightShoulder, 0, 0.16, 0.06, aFast);
+    setRot(rightUpper, 0.12, 0.92 + pulse * 0.04, -0.26 + pulse * 0.03, aFast);
+    setRot(rightLower, 0.06, 0.24 + pulse * 0.04, 0.08, aFast);
+    setRot(rightHand, 0, 0.08, 0.06 + pulse * 0.05, aFast);
+
+    setRot(spine, -0.025, -0.12, 0.02, aMed);
+    setRot(chest, -0.02, -0.1, 0.01, aMed);
+    setRot(upperChest, 0, -0.06, 0, aMed);
+    setRot(neck, 0, -0.08, 0, aMed);
+    setRot(head, -0.02 + pulse * 0.015, -0.14, 0.035, aMed);
+    return;
+  }
+
+  // Relaxed anime idle + lively speaking-synced gestures
+  setRot(leftShoulder, 0, 0, 0.06 + breathe * 0.012, aSoft);
+  setRot(rightShoulder, 0, 0, -0.06 - breathe * 0.012, aSoft);
+
+  if (props.speaking) {
+    const g1 = Math.sin(t * 3.4);
+    const g2 = Math.cos(t * 2.8);
+    setRot(leftUpper, 0.22 + g2 * 0.07, -0.18, 1.12 + breathe * 0.02, aMed);
+    setRot(rightUpper, 0.34 + g1 * 0.09, 0.24, -1.04 - breathe * 0.02, aMed);
+    setRot(leftLower, 0.14, -0.56 + g2 * 0.12, -0.12, aMed);
+    setRot(rightLower, 0.18, 0.68 + g1 * 0.14, 0.14, aMed);
+    setRot(leftHand, 0.06, 0, -0.08 + g2 * 0.08, aMed);
+    setRot(rightHand, 0.08, 0, 0.1 + g1 * 0.1, aMed);
+  } else {
+    setRot(leftUpper, 0.06 + breathe * 0.015, -0.04, 1.28 + breathe * 0.02, aSoft);
+    setRot(rightUpper, 0.06 + breathe * 0.015, 0.04, -1.28 - breathe * 0.02, aSoft);
+    setRot(leftLower, 0.08, -0.22, -0.06, aSoft);
+    setRot(rightLower, 0.08, 0.22, 0.06, aSoft);
+    setRot(leftHand, 0, 0, -0.08, aSoft);
+    setRot(rightHand, 0, 0, 0.08, aSoft);
+  }
+
+  setRot(spine, breathe * 0.016, 0, -idleSway * 0.016, aSoft);
+  setRot(chest, breathe * 0.018, 0, 0, aSoft);
+  setRot(upperChest, breathe * 0.012, 0, 0, aSoft);
+  setRot(neck, 0, Math.sin(t * 0.6) * 0.05, 0, aSoft);
   setRot(
     head,
-    props.speaking ? Math.sin(t * 3.4) * 0.038 : Math.sin(t * 0.7) * 0.018,
-    Math.sin(t * 0.55) * 0.03,
-    props.speaking ? Math.sin(t * 2.6) * 0.045 : Math.sin(t * 0.9) * 0.028,
-    0.12
+    props.speaking ? Math.sin(t * 3.5) * 0.042 : Math.sin(t * 0.72) * 0.022,
+    Math.sin(t * 0.55) * 0.04,
+    props.speaking ? Math.sin(t * 2.7) * 0.048 : Math.sin(t * 0.9) * 0.032,
+    aSoft
   );
 }
 
@@ -361,17 +457,30 @@ function updateExpressions(vrm: VRM, t: number) {
   const em = vrm.expressionManager;
   if (!em) return;
 
-  // Base mood expression
+  // Sync base mood with lively action emotion
   const mood = props.config?.expression || 'happy';
-  em.setValue('happy', mood === 'happy' ? 0.55 : 0);
-  em.setValue('relaxed', mood === 'relaxed' ? 0.65 : 0);
-  em.setValue('surprised', mood === 'surprised' ? 0.5 : 0);
+  const act = props.action || 'idle';
+  const happyVal =
+    act === 'cheer'
+      ? 0.92
+      : act === 'wave'
+        ? 0.78
+        : act === 'walk'
+          ? 0.62
+          : act === 'point'
+            ? 0.52
+            : mood === 'happy'
+              ? 0.55
+              : 0;
+  em.setValue('happy', happyVal);
+  em.setValue('relaxed', act === 'idle' && mood === 'relaxed' ? 0.65 : 0);
+  em.setValue('surprised', act === 'idle' && mood === 'surprised' ? 0.5 : act === 'cheer' ? 0.14 : 0);
 
-  // Natural blinking every ~4s
-  const blinkCycle = t % 4.1;
+  // Natural blinking every ~3.9s
+  const blinkCycle = t % 3.9;
   let blinkVal = 0;
-  if (blinkCycle > 3.92) {
-    blinkVal = Math.sin(((blinkCycle - 3.92) / 0.18) * Math.PI);
+  if (blinkCycle > 3.74) {
+    blinkVal = Math.sin(((blinkCycle - 3.74) / 0.16) * Math.PI);
   }
   em.setValue('blink', blinkVal);
 
@@ -410,7 +519,7 @@ function initScene() {
   renderer.setSize(w, h);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 0.92;
 
   el.innerHTML = '';
   renderer.domElement.style.display = 'block';
@@ -418,15 +527,15 @@ function initScene() {
   renderer.domElement.style.height = '100%';
   el.appendChild(renderer.domElement);
 
-  // Studio 3-point lighting tailored for anime MToon materials
-  hemiLight = new THREE.HemisphereLight('#FFFFFF', '#CBD5E1', 1.15);
+  // Balanced 3-point lighting tailored for anime MToon materials (prevents washed-out face highlights)
+  hemiLight = new THREE.HemisphereLight('#FFFFFF', '#CBD5E1', 0.62);
   scene.add(hemiLight);
 
-  keyLight = new THREE.DirectionalLight('#FFFDF7', 1.45);
-  keyLight.position.set(1.8, 2.6, 2.4);
+  keyLight = new THREE.DirectionalLight('#FFFDF7', 0.92);
+  keyLight.position.set(1.6, 2.5, 2.4);
   scene.add(keyLight);
 
-  rimLight = new THREE.DirectionalLight('#93C5FD', 0.85);
+  rimLight = new THREE.DirectionalLight('#93C5FD', 0.58);
   rimLight.position.set(-2.0, 1.8, -2.2);
   scene.add(rimLight);
 
@@ -515,7 +624,7 @@ function initScene() {
     elapsed += delta;
 
     if (currentVrm) {
-      applyNaturalPose(currentVrm, elapsed);
+      applyNaturalPose(currentVrm, elapsed, delta);
       updateExpressions(currentVrm, elapsed);
       currentVrm.update(delta);
     }

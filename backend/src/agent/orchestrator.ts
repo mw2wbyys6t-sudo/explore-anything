@@ -354,7 +354,7 @@ export async function runCityMateAgent(input: {
 
   // Build grounded reply (clean plain text without raw ** asterisks)
   const lines: string[] = [];
-  lines.push(`已为你融合实时空间与同城数据，规划「${tripTitle}」（${needs.relaxedPace ? '轻松慢节奏' : '均衡探索'}）：`);
+  lines.push(`帮你按${needs.relaxedPace ? '轻松慢节奏' : '舒心节奏'}顺好了「${tripTitle}」：`);
   if (weatherRes.ok && weatherRes.data) {
     lines.push(`• 目的地天气：${weatherRes.data.city} ${weatherRes.data.weather} ${weatherRes.data.temperature}°C`);
   }
