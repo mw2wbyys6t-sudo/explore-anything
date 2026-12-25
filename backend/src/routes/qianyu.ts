@@ -16,9 +16,19 @@ import {
   submitSingleLocationProfileTask,
   type QianyuArea,
 } from '../amap/qianyuClient.js';
+import { getAmapIpLocation, parseRectangleCenter } from '../amap/client.js';
+import { isAmapLiveEnabled } from '../config.js';
 import { getQianyuTask, listQianyuTasks } from '../db.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 
 export const qianyuRouter = Router();
+
+const ipLocationRateLimit = createRateLimiter({
+  name: 'ip_location',
+  windowMs: 60_000,
+  max: 30,
+  message: '定位请求过于频繁，请稍后再试',
+});
 
 function requireUser(req: Request, res: Response): number | null {
   if (!req.user?.id) {
@@ -140,38 +150,106 @@ qianyuRouter.post('/direction', async (req, res) => {
   }
 });
 
-qianyuRouter.post('/ip-location', async (req, res) => {
-  const uid = requireUser(req, res);
-  if (!uid) return;
+qianyuRouter.post('/ip-location', ipLocationRateLimit, async (req, res) => {
   const body = (req.body || {}) as { ip?: string; requestId?: string };
-  const ip =
-    body.ip?.trim() ||
+  const explicitIp = body.ip?.trim() || '';
+  const detectedIp =
+    explicitIp ||
     String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
     req.socket.remoteAddress?.replace(/^::ffff:/, '') ||
     '';
-  if (!ip) {
-    res.status(400).json({ error: '请提供有效的网络地址' });
-    return;
-  }
-  if (isPrivateIpv4(ip)) {
+  const ip = detectedIp || '';
+
+  const enrichCenter = (d: Record<string, unknown>) => {
+    const rect = typeof d.rectangle === 'string' ? d.rectangle : '';
+    const existingLng = typeof d.lng === 'number' ? d.lng : undefined;
+    const existingLat = typeof d.lat === 'number' ? d.lat : undefined;
+    if (existingLng !== undefined && existingLat !== undefined) return d;
+    const center = parseRectangleCenter(rect);
+    if (!center) return d;
+    return { ...d, lng: center.lng, lat: center.lat };
+  };
+
+  // Private / localhost access: attempt Amap egress IP lookup without passing ip param
+  if (!ip || (isPrivateIpv4(ip) && !explicitIp)) {
+    if (isAmapLiveEnabled()) {
+      try {
+        const amap = await getAmapIpLocation();
+        if (amap.city || amap.province) {
+          res.json({
+            ok: true,
+            isPrivateIp: false,
+            source: 'amap-ip',
+            ip,
+            data: enrichCenter(amap as Record<string, unknown>),
+          });
+          return;
+        }
+      } catch {
+        // fall through to graceful local response
+      }
+    }
     res.json({
       ok: true,
       isPrivateIp: true,
+      source: 'local',
       ip,
       data: {
         province: '',
         city: '',
         adcode: '',
-        message: '当前为本地网络环境，上线后将自动识别所在城市。',
+        message: '当前网络未能识别国内城市，已保持当前城市视角。',
       },
     });
     return;
   }
-  try {
-    res.json({ ...(await qianyuIpLocation(ip, body.requestId)), ip, isPrivateIp: false });
-  } catch (err) {
-    handleErr(res, err, '所在城市识别失败');
+
+  if (isPrivateIpv4(ip)) {
+    res.json({
+      ok: true,
+      isPrivateIp: true,
+      source: 'local',
+      ip,
+      data: {
+        province: '',
+        city: '',
+        adcode: '',
+        message: '输入的是内网地址，请使用公网 IP 或直接自动定城。',
+      },
+    });
+    return;
   }
+
+  // Public IP: try Qianyu first, fall back to Amap Web Service /v3/ip
+  try {
+    const qRes = await qianyuIpLocation(ip, body.requestId);
+    const data = enrichCenter((qRes.data || {}) as Record<string, unknown>);
+    if (data.city || data.province) {
+      res.json({ ...qRes, data, ip, isPrivateIp: false, source: 'qianyu' });
+      return;
+    }
+  } catch {
+    // fall through to Amap Web Service
+  }
+
+  if (isAmapLiveEnabled()) {
+    try {
+      const amap = await getAmapIpLocation(ip);
+      res.json({
+        ok: true,
+        ip,
+        isPrivateIp: false,
+        source: 'amap-ip',
+        data: enrichCenter(amap as Record<string, unknown>),
+      });
+      return;
+    } catch (err) {
+      handleErr(res, err, '所在城市识别失败');
+      return;
+    }
+  }
+
+  res.status(502).json({ error: '所在城市识别失败，请稍后重试' });
 });
 
 qianyuRouter.post('/personal-map', async (req, res) => {

@@ -2,6 +2,7 @@
 import { Footprints, Hand, Navigation, Sparkles, Square } from 'lucide-vue-next';
 import { Motion } from 'motion-v';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { api } from '../../api/client';
 import { qianyuApi, v1Api } from '../../api/v1';
 import type { ActivityRecord, AvatarConfig, MomentPostRecord, PublicMapUser, RuntimeConfigInfo, UnifiedPoi } from '../../types';
 import { shortName, toast } from '../../utils/human';
@@ -86,7 +87,8 @@ const CITY_CENTERS: Record<string, { lng: number; lat: number }> = {
   深圳: { lng: 114.0579, lat: 22.5431 },
 };
 const center = ref({ ...(CITY_CENTERS[props.city] ?? CITY_CENTERS['杭州']) });
-const me = ref<{ lng: number; lat: number; source: 'gps' | 'city' } | null>(null);
+const me = ref<{ lng: number; lat: number; source: 'gps' | 'ip' | 'city' } | null>(null);
+const locateBusy = ref(false);
 const district = ref('');
 const weather = ref<{ text: string; temp: string; wind: string; humidity: string; tip: string } | null>(null);
 const showWalkCircle = ref(true);
@@ -185,53 +187,153 @@ async function loadWeather() {
   await fromBackend();
 }
 
-function reverseGeocode() {
+function wgs84ToGcj02(lng: number, lat: number): [number, number] {
+  // Outside China bounding box: return untouched
+  if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return [lng, lat];
+  const a = 6378245.0;
+  const ee = 0.006693421622965943;
+  const tLat = (x: number, y: number) => {
+    let r = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+    r += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;
+    r += ((20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin((y / 3.0) * Math.PI)) * 2.0) / 3.0;
+    r += ((160.0 * Math.sin((y / 12.0) * Math.PI) + 320 * Math.sin((y * Math.PI) / 30.0)) * 2.0) / 3.0;
+    return r;
+  };
+  const tLng = (x: number, y: number) => {
+    let r = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+    r += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;
+    r += ((20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin((x / 3.0) * Math.PI)) * 2.0) / 3.0;
+    r += ((150.0 * Math.sin((x / 12.0) * Math.PI) + 300.0 * Math.sin((x / 30.0) * Math.PI)) * 2.0) / 3.0;
+    return r;
+  };
+  let dLat = tLat(lng - 105.0, lat - 35.0);
+  let dLng = tLng(lng - 105.0, lat - 35.0);
+  const radLat = (lat / 180.0) * Math.PI;
+  let magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  const sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * Math.PI);
+  dLng = (dLng * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * Math.PI);
+  return [Number((lng + dLng).toFixed(6)), Number((lat + dLat).toFixed(6))];
+}
+
+function isInChina(lng: number, lat: number): boolean {
+  return lng >= 72.004 && lng <= 137.8347 && lat >= 0.8293 && lat <= 55.8271;
+}
+
+async function reverseGeocode() {
+  const o = origin.value;
   const AMap = AMapG();
-  district.value = '';
-  if (!AMap?.Geocoder) return;
+  if (AMap?.Geocoder) {
+    try {
+      new AMap.Geocoder({ city: props.city }).getAddress([o.lng, o.lat], (status: string, r: Any) => {
+        if (status === 'complete' && r?.regeocode) {
+          const c = r.regeocode.addressComponent ?? {};
+          district.value = [c.district, c.township, c.street].filter(Boolean).join(' · ') || r.regeocode.formattedAddress || '';
+        }
+      });
+      return;
+    } catch {
+      // fall through to backend proxy
+    }
+  }
   try {
-    new AMap.Geocoder({ city: props.city }).getAddress([origin.value.lng, origin.value.lat], (status: string, r: Any) => {
-      if (status === 'complete' && r?.regeocode) {
-        const c = r.regeocode.addressComponent ?? {};
-        district.value = [c.district, c.township, c.street].filter(Boolean).join(' · ') || r.regeocode.formattedAddress || '';
-      }
-    });
+    const r = await api.regeo(o.lng, o.lat, props.city);
+    const label = [r.district, r.businessArea].filter(Boolean).join(' · ') || r.formattedAddress || r.city || '';
+    if (label) district.value = label;
   } catch {
-    // ignore
+    // keep previous label quietly
   }
 }
 
+function applyLocatedPosition(lng: number, lat: number, source: 'gps' | 'ip' | 'city', toastMsg?: string, tone: 'ok' | 'warn' = 'ok') {
+  me.value = { lng, lat, source };
+  center.value = { lng, lat };
+  fitTileBounds([[lng, lat]], { maxZoom: source === 'gps' ? 15 : source === 'ip' ? 12 : 13 });
+  map?.setZoomAndCenter(source === 'gps' ? 15 : 13, [lng, lat]);
+  drawMe();
+  void reverseGeocode();
+  void searchNearby();
+  if (toastMsg) toast(toastMsg, tone);
+}
+
 function locateMe() {
-  const done = (lng: number, lat: number, source: 'gps' | 'city') => {
-    me.value = { lng, lat, source };
-    if (source === 'gps') toast('找到你了，周边结果按离你的距离排');
-    void searchNearby();
-    drawMe();
-    reverseGeocode();
+  if (locateBusy.value) return;
+  locateBusy.value = true;
+
+  const finish = () => {
+    locateBusy.value = false;
   };
-  const fallback = () => {
+
+  const done = (lng: number, lat: number, source: 'gps' | 'ip' | 'city', msg?: string, tone: 'ok' | 'warn' = 'ok') => {
+    applyLocatedPosition(lng, lat, source, msg, tone);
+    finish();
+  };
+
+  const fallbackViaIpOrCity = async () => {
+    try {
+      const r = await qianyuApi.ipLocation();
+      const d = (r.data || {}) as Record<string, unknown>;
+      const cityName = String(d.city || '').replace(/市$/, '');
+      const ipLng = Number(d.lng);
+      const ipLat = Number(d.lat);
+      if (cityName && CITY_CENTERS[cityName]) {
+        const c = CITY_CENTERS[cityName];
+        if (cityName !== props.city) emit('cityChange', cityName);
+        done(c.lng, c.lat, 'ip', `已按网络位置定位到 ${cityName}，周边按距离排序`);
+        return;
+      }
+      if (Number.isFinite(ipLng) && Number.isFinite(ipLat) && ipLng > 0 && ipLat > 0) {
+        done(ipLng, ipLat, 'ip', `已按网络位置定位到 ${cityName || '附近区域'}`);
+        return;
+      }
+    } catch {
+      // fall through to current city center
+    }
     const c = CITY_CENTERS[props.city] ?? CITY_CENTERS['杭州'];
-    toast(`没拿到定位，先从${props.city}市中心开始看`, 'warn');
-    done(c.lng, c.lat, 'city');
+    done(c.lng, c.lat, 'city', `未获取到精确定位，已回到${props.city}中心`, 'warn');
   };
+
   const AMap = AMapG();
   if (AMap?.Geolocation) {
     try {
-      new AMap.Geolocation({ enableHighAccuracy: true, timeout: 8000 }).getCurrentPosition((status: string, r: Any) => {
-        if (status === 'complete' && r?.position) done(r.position.lng, r.position.lat, 'gps');
-        else browserLocate(done, fallback);
+      new AMap.Geolocation({ enableHighAccuracy: true, timeout: 6000 }).getCurrentPosition((status: string, r: Any) => {
+        if (status === 'complete' && r?.position) {
+          done(r.position.lng, r.position.lat, 'gps', '已定位到你的当前位置，周边结果按距离排序');
+        } else {
+          browserLocate(
+            (lng, lat) => done(lng, lat, 'gps', '已定位到你的当前位置，周边结果按距离排序'),
+            () => void fallbackViaIpOrCity()
+          );
+        }
       });
       return;
     } catch {
       // fall through
     }
   }
-  browserLocate(done, fallback);
+  browserLocate(
+    (lng, lat) => done(lng, lat, 'gps', '已定位到你的当前位置，周边结果按距离排序'),
+    () => void fallbackViaIpOrCity()
+  );
 }
-function browserLocate(done: (lng: number, lat: number, s: 'gps') => void, fallback: () => void) {
+
+function browserLocate(done: (lng: number, lat: number) => void, fallback: () => void) {
   if (!navigator.geolocation) return fallback();
-  // 浏览器返回 WGS84，与高德 GCJ02 存在百米级偏差；此处仅作兜底
-  navigator.geolocation.getCurrentPosition((p) => done(p.coords.longitude, p.coords.latitude, 'gps'), fallback, { timeout: 8000 });
+  navigator.geolocation.getCurrentPosition(
+    (p) => {
+      const [rawLng, rawLat] = [p.coords.longitude, p.coords.latitude];
+      // If browser reports a coordinate outside China (e.g. overseas VPN / cloud sandbox), fall back to IP/city
+      if (!isInChina(rawLng, rawLat)) {
+        fallback();
+        return;
+      }
+      const [lng, lat] = wgs84ToGcj02(rawLng, rawLat);
+      done(lng, lat);
+    },
+    fallback,
+    { enableHighAccuracy: true, timeout: 6000, maximumAge: 60_000 }
+  );
 }
 
 async function searchKeyword() {
@@ -349,21 +451,40 @@ const geoBusy = ref(false);
 let isoPolygonOverlay: Any = null;
 
 async function locateByIp() {
+  if (ipBusy.value) return;
   ipBusy.value = true;
   try {
     const r = await qianyuApi.ipLocation();
     const d = (r.data || {}) as Record<string, unknown>;
     const cityName = String(d.city || '').replace(/市$/, '');
+    const ipLng = Number(d.lng);
+    const ipLat = Number(d.lat);
     if (cityName && CITY_CENTERS[cityName]) {
-      emit('cityChange', cityName);
-      toast(`已自动切换至 ${cityName}`);
-    } else if (r.isPrivateIp) {
-      toast('当前为本地网络环境，上线后将自动识别所在城市', 'warn');
-    } else {
-      toast(cityName ? `当前识别城市：${cityName}（暂不在预设六城内）` : '暂未能自动识别城市', 'warn');
+      const c = CITY_CENTERS[cityName];
+      if (cityName !== props.city) emit('cityChange', cityName);
+      applyLocatedPosition(c.lng, c.lat, 'ip', `已自动识别并切换至 ${cityName}`);
+      return;
+    }
+    if (Number.isFinite(ipLng) && Number.isFinite(ipLat) && ipLng > 0 && ipLat > 0) {
+      applyLocatedPosition(ipLng, ipLat, 'ip', `已自动识别并定位至 ${cityName || '当前城市'}`);
+      return;
+    }
+    // Graceful fallback when running on local/overseas network without domestic IP match
+    const settled = await new Promise<boolean>((resolve) => {
+      browserLocate(
+        (lng, lat) => {
+          applyLocatedPosition(lng, lat, 'gps', '已通过设备位置识别当前区域');
+          resolve(true);
+        },
+        () => resolve(false)
+      );
+    });
+    if (!settled) {
+      const c = CITY_CENTERS[props.city] ?? CITY_CENTERS['杭州'];
+      applyLocatedPosition(c.lng, c.lat, 'city', `当前网络未能识别国内城市，已定位到${props.city}中心`, 'warn');
     }
   } catch (err) {
-    toast(err instanceof Error ? err.message : '请先登录后再自动定城', 'warn');
+    toast(err instanceof Error ? err.message : '自动定城暂时不可用，请稍后再试', 'warn');
   } finally {
     ipBusy.value = false;
   }
@@ -1494,11 +1615,11 @@ onUnmounted(() => {
       <!-- 天气 & 位置 -->
       <div style="display: flex; gap: 10px; align-items: stretch">
         <div style="flex: 1; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.65)">
-          <div class="cm-note-meta">{{ me?.source === 'gps' ? '你现在在' : '正在看' }}</div>
+          <div class="cm-note-meta">{{ me?.source === 'gps' ? '你现在在' : me?.source === 'ip' ? '已识别到' : '正在看' }}</div>
           <div style="font-weight: 700; font-size: 13.5px; margin-top: 2px">{{ district || city }}</div>
           <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px">
-            <button type="button" class="glass-pill" style="font-size: 11px; padding: 3px 8px" @click="locateMe">
-              {{ me?.source === 'gps' ? '重新定位' : '用我的位置' }}
+            <button type="button" class="glass-pill" style="font-size: 11px; padding: 3px 8px" :disabled="locateBusy" @click="locateMe">
+              {{ locateBusy ? '定位中…' : me?.source === 'gps' ? '重新定位' : '用我的位置' }}
             </button>
             <button type="button" class="glass-pill" style="font-size: 11px; padding: 3px 8px" :disabled="ipBusy" @click="locateByIp">
               {{ ipBusy ? '识别中…' : '自动定城' }}

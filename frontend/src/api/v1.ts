@@ -853,7 +853,7 @@ export const qianyuApi = {
       body: JSON.stringify(payload),
     }),
   ipLocation: (ip?: string) =>
-    v1Fetch<{ ok: boolean; ip?: string; isPrivateIp?: boolean; data: Record<string, unknown> }>('/api/v1/qianyu/ip-location', {
+    v1Fetch<{ ok: boolean; ip?: string; isPrivateIp?: boolean; source?: string; data: Record<string, unknown> }>('/api/v1/qianyu/ip-location', {
       method: 'POST',
       body: JSON.stringify({ ip }),
     }),

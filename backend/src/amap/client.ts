@@ -544,3 +544,41 @@ export async function getAmapTransitDirection(
     instructions,
   };
 }
+
+export function parseRectangleCenter(rectangle: string): { lng: number; lat: number } | null {
+  if (!rectangle || !rectangle.includes(';')) return null;
+  const [sw, ne] = rectangle.split(';');
+  if (!sw || !ne) return null;
+  const [lng1, lat1] = sw.split(',').map(Number);
+  const [lng2, lat2] = ne.split(',').map(Number);
+  if (![lng1, lat1, lng2, lat2].every(Number.isFinite)) return null;
+  return {
+    lng: Number(((lng1 + lng2) / 2).toFixed(6)),
+    lat: Number(((lat1 + lat2) / 2).toFixed(6)),
+  };
+}
+
+export async function getAmapIpLocation(ip?: string) {
+  const params: Record<string, string | number | undefined> = {};
+  if (ip) params.ip = ip;
+  const data = await fetchAmapJson<{
+    province?: string | string[];
+    city?: string | string[];
+    adcode?: string | string[];
+    rectangle?: string | string[];
+  }>('/v3/ip', params, 1000 * 60 * 60 * 6);
+  const province = asStr(data.province);
+  const city = asStr(data.city) || province;
+  const adcode = asStr(data.adcode);
+  const rectangle = asStr(data.rectangle);
+  const center = parseRectangleCenter(rectangle);
+  return {
+    province,
+    city,
+    adcode,
+    rectangle,
+    lng: center?.lng,
+    lat: center?.lat,
+  };
+}
+
