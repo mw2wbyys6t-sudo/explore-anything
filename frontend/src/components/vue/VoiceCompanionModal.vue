@@ -161,7 +161,7 @@ async function sendPrompt(textOverride?: string) {
     const res = await v1Api.agentChat(q, props.city);
     if (!isCurrentSession(currentSession)) return;
     messages.value.push({ role: 'assistant', text: res.reply });
-    statusHint.value = `已生成建议（${res.toolTraces.length} 条工具调用记录，信息时效性请自行核实）`;
+    statusHint.value = '已为你整理好建议（信息时效性请自行核实）';
     if (autoSpeak.value) {
       speakText(res.reply, selectedTimbre.value, {
         onStart: () => (speaking.value = true),

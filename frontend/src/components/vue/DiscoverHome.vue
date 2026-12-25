@@ -160,12 +160,12 @@ watch(
     <!-- Hero -->
     <section class="glass-panel-strong cm-hero">
       <div>
-        <span class="glass-tag blue">{{ city }} · 空间决策与信息差引擎</span>
+        <span class="glass-tag blue">{{ city }} · 探索与决策</span>
         <h1 style="font-size: clamp(25px, 3vw, 31px); line-height: 1.3; font-weight: 800; margin: 12px 0">
           看清一座城的蓝海机会，<br />用真实数据做出更少踩坑的决定。
         </h1>
         <p style="font-size: 14px; color: var(--ink-secondary); line-height: 1.75; margin-bottom: 16px">
-          {{ hello }} 面向一人公司（OPC）、独立主理人与城市探索者：融合实景空间生态、B站/公众号与全网实时信源、动态星网推演与单店 ROI 压力测试，帮你把信息差转化为可执行方案。
+          {{ hello }} 看看哪片街区值得去、哪里有新机会，顺手把实景、路线和收益都算清楚。
         </p>
 
         <form
@@ -181,31 +181,31 @@ watch(
           <button type="submit" class="glass-btn-primary">立即规划</button>
         </form>
 
-        <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center">
-          <button type="button" class="glass-btn-primary" @click="emit('navigate', 'reasoning')">
-            灵枢 · 智汇探索
+        <div style="display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center">
+          <button type="button" class="glass-btn-primary" style="padding: 9px 14px" @click="emit('navigate', 'reasoning')">
+            开始探索
           </button>
-          <button type="button" class="glass-btn-secondary" style="border-color: rgba(5, 150, 105, 0.45); color: #047857; font-weight: 700" @click="emit('openReport', '咖啡')">
-            生成选址与 ROI 报告
+          <button type="button" class="glass-btn-secondary" style="border-color: rgba(5, 150, 105, 0.45); color: #047857; font-weight: 700; padding: 9px 14px" @click="emit('openReport', '咖啡')">
+            选址评估
           </button>
-          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'explore')">探索地图</button>
-          <button type="button" class="glass-btn-secondary" @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', `${city}实景全景`)">VR 实景先看</button>
-          <button type="button" class="glass-btn-secondary" @click="emit('navigate', 'partners')">同频搭子</button>
-          <button type="button" class="glass-btn-secondary" @click="intentModalOpen = true">
-            {{ userIntent ? `${IDENTITY_LABELS[userIntent.identity]} · 调整需求` : '设置探索画像' }}
+          <button type="button" class="glass-btn-secondary" style="padding: 9px 14px" @click="emit('navigate', 'explore')">看地图</button>
+          <button type="button" class="glass-btn-secondary" style="padding: 9px 14px" @click="emit('openVr', CITY_VR_MAP[city] || 'hangzhou-westlake', `${city}实景全景`)">实景先看</button>
+          <button type="button" class="glass-btn-secondary" style="padding: 9px 14px" @click="emit('navigate', 'partners')">找搭子</button>
+          <button type="button" class="glass-btn-secondary" style="padding: 9px 14px" @click="intentModalOpen = true">
+            {{ userIntent ? `${IDENTITY_LABELS[userIntent.identity]} · 调整` : '偏好设置' }}
           </button>
         </div>
 
         <div style="margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--ink-muted)">
-          <span>高频样例直达：</span>
+          <span>试试看：</span>
           <button type="button" class="glass-pill" style="padding: 3px 10px; font-size: 11.5px" @click="emit('openReport', '咖啡')">
-            {{ city }}咖啡 3km 饱和度报告
+            {{ city }}咖啡选址参考
           </button>
           <button type="button" class="glass-pill" style="padding: 3px 10px; font-size: 11.5px" @click="emit('openReport', '书店')">
-            独立书店蓝海 ROI 测算
+            书店收益测算
           </button>
           <button type="button" class="glass-pill" style="padding: 3px 10px; font-size: 11.5px" @click="emit('navigate', 'intel')">
-            OPC 与开源新知情报
+            今日新鲜动态
           </button>
         </div>
         <div

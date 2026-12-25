@@ -83,7 +83,7 @@ export const GOAL_LABELS: Record<UserIntentProfile['goal'], string> = {
   places: '发现好去处与探店',
   partners: '找同频搭子一起组局',
   trips: '智能规划省心路线',
-  intel: '蹲 AI 赛事与跨界机会',
+  intel: '发现新活动与跨界机会',
 };
 
 function loadInitialIntent(): UserIntentProfile | null {

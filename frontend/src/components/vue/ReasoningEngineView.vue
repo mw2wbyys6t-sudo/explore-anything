@@ -32,10 +32,10 @@ const RADII = [
 ];
 
 const STARTERS = [
-  '杭州适合一人公司(OPC)切入的冷门第三空间与免费AI资源',
-  '上海西岸有哪些我没接触过的艺术与科技跨界领域值得探索？',
-  '成都玉林周边除了网红咖啡，还有哪些高潜手作或社群机会？',
-  '普通工程师如何利用开源工具和城市微场景实现个人价值跃迁？',
+  '杭州适合一人公司(OPC)切入的安静第三空间与实用工具',
+  '上海西岸有哪些值得探索的艺术与科技跨界去处？',
+  '成都玉林周边除了咖啡，还有哪些高潜手作或社群机会？',
+  '普通工程师如何利用开源工具和城市微场景创造个人价值？',
 ];
 
 const query = ref('');
@@ -71,10 +71,10 @@ const result = ref<ReasoningExploreResult | null>(null);
 const history = ref<ReasoningHistoryEntry[]>([]);
 
 const STAGES = [
-  '实景空间与街区生态聚合',
-  '全网多引擎实时新知检索',
-  '探索引擎深度推演与脉络联结',
-  '生成动态星网与多维分析面板',
+  '梳理周边街区与业态',
+  '汇总近期公开资讯与动态',
+  '关联线索与切入方向',
+  '整理脉络图与行动建议',
 ];
 
 let stageTimer: ReturnType<typeof setInterval> | undefined;
@@ -287,7 +287,7 @@ function buildMarkdownReport(r: ReasoningExploreResult): string {
     `- 综合机会分：${r.charts.kpis.opportunityScore}/100（${r.charts.kpis.opportunityGrade}）`,
     `- 客群活力指数：${r.charts.kpis.catchmentVitalityIndex}/100`,
     `- 竞争饱和度：${r.charts.kpis.saturationIndex}%（样本 ${r.charts.kpis.competitorCount} 家）`,
-    `- 信息差窗口指数：${r.charts.analytics?.informationGapIndex ?? '--'}`,
+    `- 机会窗口指数：${r.charts.analytics?.informationGapIndex ?? '--'}`,
     `- 建议切入价位：${r.charts.kpis.recommendedPriceBand}`,
     ``,
     `## 三、推演轨迹`,
@@ -296,9 +296,9 @@ function buildMarkdownReport(r: ReasoningExploreResult): string {
     `## 四、关键洞察`,
     ...r.insights.map((i) => `- [${i.category} · 置信度 ${i.confidence}%] **${i.title}**：${i.detail}（依据：${i.evidence}）`),
     ``,
-    `## 五、未涉足的新领域`,
+    `## 五、值得尝试的新方向`,
     ...r.unexploredDomains.map(
-      (d) => `- **${d.name}**（难度：${d.difficulty}）\n  - 信息差：${d.whyNew}\n  - 切入路径：${d.entryPath}\n  - 价值潜力：${d.valuePotential}`,
+      (d) => `- **${d.name}**（难度：${d.difficulty}）\n  - 亮点：${d.whyNew}\n  - 切入路径：${d.entryPath}\n  - 价值潜力：${d.valuePotential}`,
     ),
     ``,
     `## 六、行动计划`,
@@ -371,16 +371,16 @@ const ENGINE_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
       <div class="cm-rs-hero-top">
         <div>
           <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px">
-            <span class="glass-tag blue">灵枢 · 全网探索引擎</span>
+            <span class="glass-tag blue">灵枢 · 深度探索</span>
             <span v-if="brainStatus" class="glass-tag" :class="brainStatus.enabled ? 'green' : 'amber'">
-              {{ brainStatus.engineLabel }}已就绪 · {{ brainStatus.liveSearchCount }} 路实时信源
+              {{ brainStatus.enabled ? '实时已就绪' : '基础模式' }}
             </span>
           </div>
           <h2 style="margin: 0; font-size: clamp(22px, 3vw, 28px); font-weight: 800; color: var(--ink-primary)">
-            灵枢 · 联网探索与推理
+            探索新方向与新机会
           </h2>
           <p style="margin: 6px 0 0; font-size: 13.5px; color: var(--ink-secondary); max-width: 720px; line-height: 1.65">
-            融合全网实时资讯、百科、开源与学术信源，以及城市实景生态数据，为你编织动态探索星网、量化分析蓝海象限与未涉足的新领域。
+            输入一个好奇的问题或想尝试的方向，帮你把公开动态、周边实景和可落地的切入点梳理清楚。
           </p>
         </div>
 
@@ -635,7 +635,7 @@ const ENGINE_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
             <span class="cm-note-meta">{{ result.charts.kpis.recommendedPriceBand.split('（')[0] }}</span>
           </div>
           <div class="glass-panel cm-kpi-card">
-            <span class="cm-note-meta">信息差窗口</span>
+            <span class="cm-note-meta">机会窗口</span>
             <strong style="color: #db2777">{{ result.charts.analytics?.informationGapIndex ?? '--' }}</strong>
             <span class="cm-note-meta">饱和度 {{ result.charts.kpis.saturationIndex }}% · 样本 {{ result.charts.kpis.competitorCount }}</span>
           </div>
@@ -724,7 +724,7 @@ const ENGINE_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
                 切入难度：{{ d.difficulty }}
               </span>
             </div>
-            <p style="margin: 0; font-size: 12.8px; color: var(--ink-secondary)"><strong>为何有信息差：</strong>{{ d.whyNew }}</p>
+            <p style="margin: 0; font-size: 12.8px; color: var(--ink-secondary)"><strong>值得关注的点：</strong>{{ d.whyNew }}</p>
             <p style="margin: 0; font-size: 12.8px; color: var(--ink-secondary)"><strong>入门路径：</strong>{{ d.entryPath }}</p>
             <p style="margin: 0; font-size: 12.8px; color: #047857"><strong>个人价值：</strong>{{ d.valuePotential }}</p>
           </div>
@@ -789,7 +789,7 @@ const ENGINE_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
           <div class="glass-panel-strong" style="padding: 20px; display: flex; flex-direction: column; gap: 10px">
             <div style="display: flex; justify-content: space-between; align-items: center">
               <strong style="font-size: 14.5px">实景空间锚点 ({{ result.sources.pois.length }})</strong>
-              <span class="glass-tag green">{{ result.sources.amapSource === 'amap' ? '实时空间数据' : '本地空间库' }}</span>
+              <span class="glass-tag green">{{ result.sources.amapSource === 'amap' ? '实景推荐' : '精选点位' }}</span>
             </div>
             <div v-for="p in result.sources.pois" :key="p.id" class="cm-source-row">
               <div style="flex: 1; min-width: 0">
@@ -846,21 +846,21 @@ const ENGINE_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
     <!-- Empty Welcome Feature Cards -->
     <section v-else-if="!webOnlyResult" class="glass-grid-3">
       <div class="glass-panel cm-feature-card">
-        <strong style="font-size: 15px">多引擎实时联网</strong>
+        <strong style="font-size: 15px">最新动态汇总</strong>
         <p style="margin: 0; font-size: 13px; color: var(--ink-secondary); line-height: 1.65">
-          聚合新闻资讯、权威百科、开源社区与学术预印本，并自动沉淀到栖境自建倒排索引库，持续吸收最新世界知识。
+          把近期公开资讯、视频、文章和社区讨论聚到一起，帮你快速看清正在发生的新变化。
         </p>
       </div>
       <div class="glass-panel cm-feature-card">
-        <strong style="font-size: 15px">动态探索星网</strong>
+        <strong style="font-size: 15px">动态探索脉络</strong>
         <p style="margin: 0; font-size: 13px; color: var(--ink-secondary); line-height: 1.65">
-          力导向物理星网支持拖拽联动、同心星轨与推演脉络三态切换，能量光束实时呈现概念、实景与新知之间的因果连接。
+          拖一拖节点就能顺着线索继续深挖，把概念、真实地点和可执行方向串联起来。
         </p>
       </div>
       <div class="glass-panel cm-feature-card">
-        <strong style="font-size: 15px">深度量化与象限分析</strong>
+        <strong style="font-size: 15px">区域与机会评估</strong>
         <p style="margin: 0; font-size: 13px; color: var(--ink-secondary); line-height: 1.65">
-          从信息差窗口指数、HHI 生态多元度到机会×饱和度四象限散点与知识鲜度分布，把直觉判断转化为可执行决策。
+          从机会热度、业态分布到竞争饱和度，直观看出哪片区域更值得投入。
         </p>
       </div>
     </section>

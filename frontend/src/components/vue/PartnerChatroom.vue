@@ -142,7 +142,7 @@ watch(channel, () => void load());
         <span :style="{ background: connected ? '#10b981' : pollHealthy ? '#2563eb' : '#f59e0b' }" style="width: 8px; height: 8px; border-radius: 50%" />
         <strong style="font-size: 16px">{{ city }} · 同频搭子聊天室</strong>
         <span class="glass-tag" :class="connected ? 'green' : pollHealthy ? 'blue' : 'amber'">
-          {{ connected ? '实时同步中' : pollHealthy ? '在线轮询同步' : '自动重连中' }}
+          {{ connected ? '实时同步中' : pollHealthy ? '实时在线' : '自动重连中' }}
         </span>
       </div>
       <div style="display: flex; gap: 6px; flex-wrap: wrap">

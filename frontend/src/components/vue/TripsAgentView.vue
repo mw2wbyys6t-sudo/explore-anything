@@ -283,9 +283,9 @@ watch(
   <div class="glass-container">
     <div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 10px">
       <div>
-        <h2 style="margin: 0; font-size: 22px; font-weight: 800">循迹 · 知识库记忆智能体</h2>
+        <h2 style="margin: 0; font-size: 22px; font-weight: 800">循迹 · 规划伴游</h2>
         <p style="margin: 4px 0 0; font-size: 13px; color: var(--ink-muted)">
-          融合实时城市空间、社区笔记、破界情报与长上下文记忆 · 自动记住你的喜好，回答任何探索与行程问题
+          聊聊想去哪、喜欢什么节奏，我会记得你的偏好，顺手把路线排好。
         </p>
       </div>
       <button v-if="chatHistory.length" type="button" class="glass-btn-secondary" style="font-size: 12px" :disabled="clearingMemory || loading" @click="clearHistory">

@@ -857,6 +857,10 @@ export function createV1Router(): Router {
     if (!uid) return;
     const postId = Number(req.params.id);
     const db = getDb();
+    if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId)) {
+      res.status(404).json({ error: '动态不存在' });
+      return;
+    }
     const exists = db.prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ?').get(postId, uid);
     if (exists) {
       db.prepare('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?').run(postId, uid);
@@ -875,6 +879,10 @@ export function createV1Router(): Router {
     if (!uid) return;
     const postId = Number(req.params.id);
     const db = getDb();
+    if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId)) {
+      res.status(404).json({ error: '动态不存在' });
+      return;
+    }
     const exists = db.prepare('SELECT 1 FROM post_favorites WHERE post_id = ? AND user_id = ?').get(postId, uid);
     if (exists) {
       db.prepare('DELETE FROM post_favorites WHERE post_id = ? AND user_id = ?').run(postId, uid);
@@ -920,6 +928,10 @@ export function createV1Router(): Router {
       return;
     }
     const db = getDb();
+    if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(postId)) {
+      res.status(404).json({ error: '动态不存在' });
+      return;
+    }
     const now = new Date().toISOString();
     const r = db
       .prepare('INSERT INTO post_comments (post_id, user_id, content, created_at) VALUES (?, ?, ?, ?)')
@@ -1250,14 +1262,14 @@ export function createV1Router(): Router {
         estimatedMonthlyRevenue: estServiceRev,
       },
       monetizationStreams: [
-        { name: '单次信息差轻简报', model: '按次交付', unit: '¥19 / 次', status: '实时联网 + 空间盲区速览（支持 Markdown 导出）' },
-        { name: '深度商业选址与 ROI 报告', model: 'B 端轻量 SaaS', unit: '¥49 / 份', status: '含围栏/网格统计 + 等时圈 + 客群画像 + B站/公众号舆情' },
-        { name: 'OPC 探索者会员包', model: '订阅制 SaaS', unit: '¥99 / 月', status: '无限次灵枢推演、历史档案与多城监控' },
-        { name: '商家本地曝光与撮合', model: '置顶月费 + 抽佣', unit: '¥299 / 店·月 起', status: '已打通入驻→发券→领券核销→ROI 回流闭环' },
+        { name: '单次探索简报', model: '按次交付', unit: '¥19 / 次', status: '街区机会与近期动态速览（支持导出 Markdown）' },
+        { name: '深度商业选址报告', model: '单次报告', unit: '¥49 / 份', status: '含可达范围、客群画像、周边竞品与收益测算' },
+        { name: '探索者会员', model: '按月订阅', unit: '¥99 / 月', status: '不限次深度探索、历史记录与多城关注' },
+        { name: '商家本地曝光与撮合', model: '置顶月费 + 抽佣', unit: '¥299 / 店·月 起', status: '入驻、发券、到店领券与效果追踪' },
       ],
       capabilityHighlights: [
-        { dimension: '实时空间洞察', scoreRef: '全城同步', evidence: '街区找点、四模式出行对比、真实出行圈与片区客群研判' },
-        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比、品牌分布、盲区机会分、三档 ROI 压力测试与回本周期测算' },
+        { dimension: '实时空间洞察', scoreRef: '全城同步', evidence: '街区找点、出行耗时对比、可达范围与片区客群评估' },
+        { dimension: '量化分析深度', scoreRef: '实时测算', evidence: '商圈生态配比、品牌分布、机会分与不同客流下的收益测算' },
         { dimension: '多元信息融合', scoreRef: '动态更新', evidence: '精选视频、深度文章、开源动态与城市新鲜事持续汇总并联动地图' },
         { dimension: '商业价值闭环', scoreRef: '真实落库', evidence: '商家入驻、发券曝光、到店领券核销与经营数据回流完整打通' },
         { dimension: '决策表达导出', scoreRef: '一键导出', evidence: '结构化商业报告一键导出 Markdown / 打印 PDF，全站视觉统一流畅' },

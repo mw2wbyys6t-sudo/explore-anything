@@ -132,14 +132,14 @@ const activeQuadItem = computed(() => {
     <!-- Top quantitative metrics strip -->
     <div v-if="analytics" class="glass-grid-4">
       <div class="glass-panel cm-stat-card">
-        <span class="cm-note-meta">信息差窗口指数</span>
+        <span class="cm-note-meta">机会窗口指数</span>
         <strong style="color: #db2777">{{ analytics.informationGapIndex }}</strong>
-        <span class="cm-note-meta">融合盲区密度与实时新知鲜度</span>
+        <span class="cm-note-meta">综合区域空白度与近期热度</span>
       </div>
       <div class="glass-panel cm-stat-card">
         <span class="cm-note-meta">商圈生态多元度</span>
         <strong style="color: #2563eb">{{ analytics.diversityIndex }}</strong>
-        <span class="cm-note-meta">基于 HHI 均衡度归一化测算</span>
+        <span class="cm-note-meta">衡量周边业态丰富与均衡程度</span>
       </div>
       <div class="glass-panel cm-stat-card">
         <span class="cm-note-meta">高口碑点位占比</span>

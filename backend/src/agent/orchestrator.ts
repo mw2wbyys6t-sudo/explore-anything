@@ -387,10 +387,10 @@ export async function runCityMateAgent(input: {
   let finalReply = lines.join('\n');
 
   // Optional LLM polish ONLY over verified facts
-  const cfg = getConfig();
-  if (cfg.llmApiKey) {
+  const brain = resolveBrainConfig(getConfig());
+  if (brain) {
     try {
-      const polished = await polishWithLlm(cfg, input.message, finalReply);
+      const polished = await polishWithLlm(brain, input.message, finalReply);
       if (polished) finalReply = polished;
     } catch {
       // Keep deterministic grounded reply
@@ -432,18 +432,36 @@ export async function runCityMateAgent(input: {
   } as AgentChatResponse;
 }
 
+function resolveBrainConfig(cfg: ReturnType<typeof getConfig>): { apiKey: string; baseUrl: string; model: string } | null {
+  if (cfg.llmApiKey) {
+    return {
+      apiKey: cfg.llmApiKey,
+      baseUrl: cfg.llmBaseUrl.replace(/\/$/, ''),
+      model: cfg.llmModel,
+    };
+  }
+  if (cfg.deepseekApiKey) {
+    return {
+      apiKey: cfg.deepseekApiKey,
+      baseUrl: cfg.deepseekBaseUrl.replace(/\/$/, ''),
+      model: cfg.deepseekModel,
+    };
+  }
+  return null;
+}
+
 type CasualIntent = 'greeting' | 'identity' | 'thanks' | 'goodbye' | 'mood';
 
 function detectCasualIntent(raw: string): CasualIntent | null {
   const msg = raw.trim().toLowerCase();
-  if (!msg || msg.length > 24) return null;
-  if (/行程|路线|规划|攻略|推荐|咖啡|美食|景点|天气|活动|比赛|api|记住|记得|喜欢|讨厌|习惯|预算/.test(msg)) {
+  if (!msg || msg.length > 32) return null;
+  if (/行程|路线|规划|攻略|推荐|咖啡|美食|景点|天气|活动|记住|记得|喜欢|讨厌|习惯|预算/.test(msg)) {
     return null;
   }
   if (/^(你好|您好|嗨|哈喽|hello|hi|hey|早|早安|早上好|中午好|下午好|晚上好|在吗|在不在|有人吗|喂)[呀啊哦吗呢!！。.~～?？]*$/.test(msg)) {
     return 'greeting';
   }
-  if (/^(你是谁|你叫什么|你叫啥|你能做什么|你会什么|你可以干嘛|怎么用|介绍一下自己)[呀啊哦呢吗?？!！。.]*$/.test(msg)) {
+  if (/(你是谁|你叫什么|你叫啥|你能做什么|你会什么|你能帮我做什么|可以帮我做什么|你可以干嘛|怎么用|介绍一下自己|介绍一下你)/.test(msg)) {
     return 'identity';
   }
   if (/^(谢谢|谢啦|感谢|多谢|辛苦了|太好了|真不错|不错|挺好的|很棒|赞|好的|好哒|行|没问题|嗯嗯|收到)[呀啊哦呢!！。.~～]*$/.test(msg)) {
@@ -465,24 +483,24 @@ async function buildCasualReply(ctx: {
   mem: AgentUserMemory;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
 }): Promise<string> {
-  const cfg = getConfig();
-  if (cfg.llmApiKey) {
+  const brain = resolveBrainConfig(getConfig());
+  if (brain) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      const res = await fetch(`${cfg.llmBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(`${brain.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.llmApiKey}`,
+          Authorization: `Bearer ${brain.apiKey}`,
         },
         body: JSON.stringify({
-          model: cfg.llmModel,
+          model: brain.model,
           temperature: 0.7,
           messages: [
             {
               role: 'system',
-              content: `你是栖境·CityMate 的城市探索伙伴「栖伴」。现在用户只是在和你打招呼或闲聊，请用自然、温暖、像朋友一样的口吻简短回复，不要使用列表、方括号标题或机械化模板。当前城市：${ctx.city}。${ctx.mem.favoriteTags.length ? `你记得用户喜欢：${ctx.mem.favoriteTags.slice(0, 3).join('、')}。` : ''}`,
+              content: `你是栖境的城市探索伙伴「栖伴」。请用自然、温暖、像熟悉本地的朋友一样的口吻简短回复，不要罗列功能清单，不要使用方括号标题，也不要提模型、接口或底层供应商名称。当前城市：${ctx.city}。${ctx.mem.favoriteTags.length ? `你记得用户平时喜欢：${ctx.mem.favoriteTags.slice(0, 3).join('、')}。` : ''}`,
             },
             ...ctx.history.slice(-6).map((h) => ({ role: h.role, content: h.content })),
             { role: 'user', content: ctx.message },
@@ -509,7 +527,7 @@ async function buildCasualReply(ctx: {
     case 'greeting':
       return `你好呀，我在呢！${prefHint}今天在${ctx.city}想随便逛逛、找个安静的店坐坐，还是只是想找我聊聊天？`;
     case 'identity':
-      return `我是栖境的本地向导「栖伴」呀。你可以把我当成一个熟悉${ctx.city}的朋友：平时聊聊天、记下你的口味和习惯、查好去处、看最近有什么好玩的活动和比赛，或者想出门时帮你把路线排好，都可以直接跟我说。`;
+      return `我是栖境的本地向导「栖伴」呀。你可以把我当成一个熟悉${ctx.city}的朋友：想找安静的去处、看看最近有什么新鲜动态、或者想出门时帮你把路线顺好，直接跟我说就行。`;
     case 'thanks':
       return `不客气呀，能帮到你就很开心。后面想到什么去处或者想微调计划，随时喊我。`;
     case 'goodbye':
@@ -539,57 +557,59 @@ async function buildKnowledgeMemoryAnswer(ctx: {
 
   const lines: string[] = [];
   if (ctx.isMemoryQuery) {
-    lines.push(ctx.mem.userId === 0 ? '访客模式不会保存长期偏好，登录后可使用个人记忆。' : '当前账号保存的偏好如下');
-    lines.push(memLines.length ? memLines.map((l) => `• ${l}`).join('\n') : '• 目前刚认识你，多和我聊聊你喜欢的店、预算和忌口，我就会越记越准。');
-    if (ctx.history.length) {
-      lines.push(`\n我们最近已经聊过 ${ctx.history.length} 轮上下文，后续推荐都会自动优先按这些偏好来挑。`);
+    if (ctx.mem.userId === 0) {
+      return '访客模式不会保存偏好，登录后我就能一直记着你的习惯啦。';
     }
+    lines.push('我记得你平时的这些习惯：');
+    lines.push(memLines.length ? memLines.map((l) => `· ${l}`).join('\n') : '目前刚认识你，平时聊天时随口提一句你喜欢的店、预算或忌口，我就会慢慢记住。');
   } else {
-    if (ctx.weatherSummary) lines.push(`先看一眼实况：${ctx.weatherSummary}。`);
-    if (ctx.mem.favoriteTags.length || ctx.mem.customNotes.length) {
-      lines.push(`结合我记住的你的偏好（${[...ctx.mem.favoriteTags.slice(0, 3), ...ctx.mem.customNotes.slice(0, 1)].join(' · ')}），帮你查了知识库和实时空间点位：`);
-    }
-    if (ctx.kbHits.length) {
-      lines.push('\n【知识库与社区参考】');
-      for (const h of ctx.kbHits.slice(0, 4)) {
-        lines.push(`• [${h.sourceType}] ${h.title}：${h.snippet}${h.meta ? `（${h.meta}）` : ''}`);
-      }
+    const introParts: string[] = [];
+    if (ctx.weatherSummary) introParts.push(`今天${ctx.weatherSummary}`);
+    if (ctx.mem.favoriteTags.length) introParts.push(`照着你平时偏爱的${ctx.mem.favoriteTags.slice(0, 2).join('、')}`);
+    if (introParts.length) {
+      lines.push(`${introParts.join('，')}，帮你挑了几个挺合适的去处：`);
     }
     if (ctx.pois.length) {
-      lines.push(`\n【${ctx.city}实时推荐点位】`);
       for (const p of ctx.pois.slice(0, 4)) {
-        lines.push(`• ${p.name}（${p.adname || ctx.city} · ${p.address}${p.rating ? ` · ★${p.rating.toFixed(1)}` : ''}）`);
+        lines.push(`· ${p.name}（${p.adname || ctx.city} · ${p.address}${p.rating ? ` · ${p.rating.toFixed(1)}分` : ''}）`);
+      }
+    }
+    if (ctx.kbHits.length) {
+      lines.push('');
+      lines.push('顺便看到几条相关的本地参考：');
+      for (const h of ctx.kbHits.slice(0, 3)) {
+        lines.push(`· ${h.title}：${h.snippet}`);
       }
     }
     if (!ctx.kbHits.length && !ctx.pois.length) {
-      lines.push(`关于「${ctx.message}」，我可以帮你查${ctx.city}的真实店铺、算四模式路线、翻破界情报库或按你的偏好排行程。你想具体了解哪一块？`);
+      lines.push(`关于「${ctx.message}」，我可以帮你找${ctx.city}的真实店铺、算出行耗时、翻最近的新鲜动态，或者帮你把路线顺好。想先看哪一块？`);
     }
   }
 
   const draft = lines.join('\n');
-  const cfg = getConfig();
-  if (cfg.llmApiKey) {
+  const brain = resolveBrainConfig(getConfig());
+  if (brain) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
-      const res = await fetch(`${cfg.llmBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+      const timer = setTimeout(() => controller.abort(), 9000);
+      const res = await fetch(`${brain.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.llmApiKey}`,
+          Authorization: `Bearer ${brain.apiKey}`,
         },
         body: JSON.stringify({
-          model: cfg.llmModel,
-          temperature: 0.4,
+          model: brain.model,
+          temperature: 0.5,
           messages: [
             {
               role: 'system',
-              content: `你是栖境·CityMate 的长记忆知识库智能体。请结合用户的长期偏好记忆、长上下文历史和检索到的真实知识库/高德结果，用自然贴心的本地朋友口吻回答用户任何问题，不得编造不存在的地点。\n用户长期记忆：\n${memLines.join('\n') || '暂无'}`,
+              content: `你是栖境的本地探索伙伴「栖伴」。请把查到的天气、偏好和真实地点自然融进你的回复里，像熟悉${ctx.city}的朋友那样简洁自然地聊天。不要使用方括号标题（如【知识库】、【推荐点位】），不要说“我查了知识库/API/高德”，也绝对不要编造参考资料里没有的店铺或地址。\n用户偏好：\n${memLines.join('\n') || '暂无'}`,
             },
             ...ctx.history.slice(-12).map((h) => ({ role: h.role, content: h.content })),
             {
               role: 'user',
-              content: `问题：${ctx.message}\n\n检索到的真实参考资料：\n${draft}`,
+              content: `问题：${ctx.message}\n\n可用参考资料：\n${draft}`,
             },
           ],
         }),
@@ -602,38 +622,38 @@ async function buildKnowledgeMemoryAnswer(ctx: {
         if (txt) return txt;
       }
     } catch {
-      // fallback to deterministic grounded draft
+      // fallback to natural grounded draft
     }
   }
   return draft;
 }
 
 async function polishWithLlm(
-  cfg: ReturnType<typeof getConfig>,
+  brain: { apiKey: string; baseUrl: string; model: string },
   userQuery: string,
   groundedDraft: string
 ): Promise<string | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 7000);
   try {
-    const res = await fetch(`${cfg.llmBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+    const res = await fetch(`${brain.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${cfg.llmApiKey}`,
+        Authorization: `Bearer ${brain.apiKey}`,
       },
       body: JSON.stringify({
-        model: cfg.llmModel,
-        temperature: 0.3,
+        model: brain.model,
+        temperature: 0.35,
         messages: [
           {
             role: 'system',
             content:
-              '你是 CityMate（城市同频）的 AI 旅行助手。请润色以下基于真实高德地图与平台数据库的行程建议，使其更亲切自然，但绝对禁止新增任何未在草稿中出现的景点、商家、活动或价格数字。',
+              '你是栖境的本地探索伙伴「栖伴」。请把以下行程建议润色得自然亲切，不要提工具名、API、知识库或供应商名称，绝对禁止新增任何未在草稿中出现的景点、商家、活动或价格数字。',
           },
           {
             role: 'user',
-            content: `用户需求：${userQuery}\n\n已核验的真实工具结果草稿：\n${groundedDraft}`,
+            content: `用户需求：${userQuery}\n\n真实参考草稿：\n${groundedDraft}`,
           },
         ],
       }),

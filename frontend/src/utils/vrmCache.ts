@@ -13,7 +13,7 @@ export const VRM_PRESETS: VrmModelPreset[] = [
   {
     id: 'vroid_a',
     name: '樱落 · 元气少女',
-    subtitle: 'VRoid 官方精致二次元少女 · 适合清甜少女音',
+    subtitle: '精致元气少女 · 搭配清甜少女音',
     url: '/models/vroid_a.vrm',
     recommendedTimbre: 'shaonv',
     bgColor: '#FCE7F3',
@@ -21,7 +21,7 @@ export const VRM_PRESETS: VrmModelPreset[] = [
   {
     id: 'vroid_b',
     name: '墨染 · 潮流御姐',
-    subtitle: 'VRoid 官方都市潮流女角 · 适合温柔御姐音',
+    subtitle: '都市潮流风格 · 搭配温柔御姐音',
     url: '/models/vroid_b.vrm',
     recommendedTimbre: 'yujie',
     bgColor: '#DBEAFE',
@@ -29,7 +29,7 @@ export const VRM_PRESETS: VrmModelPreset[] = [
   {
     id: 'vroid_c',
     name: '云栖 · 清朗少年',
-    subtitle: 'VRoid 官方阳光日系少年 · 适合清朗少年音',
+    subtitle: '阳光日系少年 · 搭配清朗少年音',
     url: '/models/vroid_c.vrm',
     recommendedTimbre: 'shaonian',
     bgColor: '#CCFBF1',

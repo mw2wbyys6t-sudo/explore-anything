@@ -15,7 +15,7 @@ export const VOICE_TIMBRES: VoiceTimbrePreset[] = [
   {
     id: 'shaonv',
     label: '清甜少女音',
-    desc: 'XiaoyiNeural · 二次元活泼少女音',
+    desc: '轻盈活泼 · 少女声线',
     neuralVoice: 'zh-CN-XiaoyiNeural',
     pitch: 1.28,
     rate: 1.06,
@@ -25,7 +25,7 @@ export const VOICE_TIMBRES: VoiceTimbrePreset[] = [
   {
     id: 'yuanqi',
     label: '元气甜妹音',
-    desc: 'HsiaoChenNeural · 甜美软萌元气音',
+    desc: '甜美软萌 · 元气声线',
     neuralVoice: 'zh-TW-HsiaoChenNeural',
     pitch: 1.38,
     rate: 1.1,
@@ -35,7 +35,7 @@ export const VOICE_TIMBRES: VoiceTimbrePreset[] = [
   {
     id: 'yujie',
     label: '温柔御姐音',
-    desc: 'XiaoxiaoNeural · 知性温柔御姐音',
+    desc: '知性温柔 · 舒缓声线',
     neuralVoice: 'zh-CN-XiaoxiaoNeural',
     pitch: 0.96,
     rate: 0.97,
@@ -45,7 +45,7 @@ export const VOICE_TIMBRES: VoiceTimbrePreset[] = [
   {
     id: 'shaonian',
     label: '清朗少年音',
-    desc: 'YunxiNeural · 阳光清朗少年音',
+    desc: '阳光清朗 · 少年声线',
     neuralVoice: 'zh-CN-YunxiNeural',
     pitch: 1.05,
     rate: 1.04,
@@ -55,12 +55,12 @@ export const VOICE_TIMBRES: VoiceTimbrePreset[] = [
   {
     id: 'zhiyu',
     label: '沉稳播音腔',
-    desc: 'YunyangNeural · 沉稳磁性导览音',
+    desc: '沉稳柔和 · 导览声线',
     neuralVoice: 'zh-CN-YunyangNeural',
     pitch: 0.88,
     rate: 0.95,
     preferGender: 'male',
-    sampleText: '欢迎来到栖境城市同频，为您播报今日城市探索路线与全行业破界情报。',
+    sampleText: '欢迎来到栖境城市同频，为您播报今日城市好去处与新鲜动态。',
   },
 ];
 
@@ -129,7 +129,7 @@ export function clearCustomTimbreAudio(id: VoiceTimbreId): void {
 export function cleanTextForSpeech(text: string): string {
   return text
     .replace(/https?:\/\/\S+/g, '')
-    .replace(/[*#`>•📍★→]+/g, ' ')
+    .replace(/[*#`>•📍★→]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 420);

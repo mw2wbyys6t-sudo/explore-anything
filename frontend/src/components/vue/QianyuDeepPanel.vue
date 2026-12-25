@@ -417,17 +417,17 @@ onMounted(() => {
     <div class="glass-panel" style="padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; background: rgba(236, 253, 245, 0.72)">
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
         <strong style="font-size: 14.5px">商圈与出行研判</strong>
-        <span class="glass-tag" :class="connected ? 'green' : 'amber'">{{ connected ? '数据实时在线' : '待连接' }}</span>
+        <span class="glass-tag" :class="connected ? 'green' : 'amber'">{{ connected ? '已就绪' : '待连接' }}</span>
         <span v-if="focusPoi?.name" class="glass-tag blue">聚焦：{{ focusPoi.name }}</span>
       </div>
-      <span class="cm-note-meta">{{ statusNote || `${city} · 当前中心片区` }}</span>
+      <span class="cm-note-meta">{{ connected ? `${city} · 当前中心片区` : statusNote }}</span>
     </div>
 
     <!-- 3 Crisp Sub-Tabs -->
     <div style="display: flex; gap: 6px; flex-wrap: wrap">
-      <button type="button" :class="activeTab === 'insights' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12px" @click="activeTab = 'insights'">客群与出行圈</button>
-      <button type="button" :class="activeTab === 'search' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12px" @click="activeTab = 'search'">地址与多主题搜</button>
-      <button type="button" :class="activeTab === 'records' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12px" @click="activeTab = 'records'">分析记录 ({{ tasks.length }})</button>
+      <button type="button" :class="activeTab === 'insights' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12px" @click="activeTab = 'insights'">客群与范围</button>
+      <button type="button" :class="activeTab === 'search' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12px" @click="activeTab = 'search'">片区与门店查询</button>
+      <button type="button" :class="activeTab === 'records' ? 'glass-btn-primary' : 'glass-btn-secondary'" style="font-size: 12px" @click="activeTab = 'records'">记录 ({{ tasks.length }})</button>
     </div>
 
     <div
@@ -443,7 +443,7 @@ onMounted(() => {
     <div v-if="activeTab === 'insights'" style="display: flex; flex-direction: column; gap: 10px">
       <div class="glass-grid-2">
         <div class="glass-panel" style="padding: 14px; display: flex; flex-direction: column; gap: 8px">
-          <strong style="font-size: 13.5px">真实出行圈</strong>
+          <strong style="font-size: 13.5px">可达范围</strong>
           <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px">
             <select v-model.number="transportMode" class="glass-select" style="width: 98px">
               <option :value="2">步行</option>
@@ -456,7 +456,7 @@ onMounted(() => {
             <span>分钟内</span>
             <button type="button" class="glass-btn-primary" style="font-size: 12px; padding: 6px 12px" :disabled="busyAction === 'isochrone'" @click="handleIsochrone">生成范围</button>
           </div>
-          <div class="cm-note-meta">按实际路网测算可达范围，完成后可一键叠绘到漫游地图。</div>
+          <div class="cm-note-meta">按实际路网测算可达范围，完成后可直接在地图上查看。</div>
         </div>
 
         <div class="glass-panel" style="padding: 14px; display: flex; flex-direction: column; gap: 8px">

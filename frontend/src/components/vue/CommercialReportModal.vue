@@ -86,7 +86,7 @@ const roiResult = computed(() => {
   const base = computeScenario(1, '基准情景');
   return {
     ...base,
-    paybackMonths: base.netProfit > 0 ? (roiInputs.value.setupCost / base.netProfit).toFixed(1) : '需优化模型',
+    paybackMonths: base.netProfit > 0 ? (roiInputs.value.setupCost / base.netProfit).toFixed(1) : '需调整参数',
     riskLevel: base.netProfit <= 0 ? '高风险（低于盈亏线）' : base.competition > 72 ? '中高竞争（建议差异化定位）' : '稳健可行',
   };
 });
@@ -138,7 +138,7 @@ function buildMarkdownReport(): string {
   const b = biz.value;
   const roi = roiResult.value;
   const lines = [
-    `# 栖境 · CityMate 商业选址与信息差交付报告`,
+    `# 栖境 · 商业选址与收益评估报告`,
     ``,
     `- 生成时间：${new Date().toLocaleString('zh-CN')}`,
     `- 分析范围：${analysisCity.value} · 业态「${analysisKeyword.value}」· 半径 ${(radius.value / 1000).toFixed(1)} km`,
@@ -150,7 +150,7 @@ function buildMarkdownReport(): string {
     r
       ? [
           `- 综合选址分：${r.commercial.overallScore}/100（${(r.commercial as { opportunityGrade?: string }).opportunityGrade || '良好'}）`,
-          `- 盲区机会分：${r.radar.blindSpotScore}/100（首选蓝海：${r.radar.topOpportunityDomain}）`,
+          `- 区域机会分：${r.radar.blindSpotScore}/100（首选方向：${r.radar.topOpportunityDomain}）`,
           `- 客群活力与可达：${r.commercial.transitScore}/100（含公交地铁点 ${r.commercial.transitCount} 处）`,
           `- 竞争饱和度：${r.commercial.competitionIndex}%（同类竞品 ${r.commercial.competitorCount} 家）`,
           `- 商圈生态：办公 ${r.commercial.officeCount} / 住宅 ${r.commercial.residentialCount} / 交通 ${r.commercial.transitCount} / 竞品 ${r.commercial.competitorCount}`,
@@ -158,7 +158,7 @@ function buildMarkdownReport(): string {
         ].join('\n')
       : '- 无',
     ``,
-    `## 三、单店 ROI 三档压力测试（联动竞争系数 ${roi.competitionFactor}x）`,
+    `## 三、不同客流下的收益测算（竞争系数 ${roi.competitionFactor}x）`,
     `| 情景 | 有效日单量 | 预估月营收 | 预估月净利润 | 预计回本 | 风险评级 |`,
     `| --- | ---: | ---: | ---: | --- | --- |`,
     ...roiScenarios.value.map(
@@ -166,17 +166,17 @@ function buildMarkdownReport(): string {
     ),
     `- 盈亏平衡线：${roi.breakEvenOrders} 单/日 · 固定月成本：¥${roi.fixedCost.toLocaleString()}`,
     ``,
-    `## 四、实时联网舆情证据（B站视频 / 公众号文章 / 资讯）`,
+    `## 四、近期公开讨论与参考`,
     ...(liveBuzz.value.length
       ? liveBuzz.value.map((w) => `- [${w.sourceLabel}] [${w.title}](${w.url})${w.metrics ? `（${w.metrics}）` : ''}`)
-      : ['- 暂无实时舆情数据']),
+      : ['- 暂无公开参考']),
     ``,
-    `## 五、平台真实运营记录（数据口径透明）`,
+    `## 五、平台运营记录`,
     b
       ? [
-          `- 真实落库数据：注册用户 ${b.metrics.userCount} · 活动 ${b.metrics.activityCount} · 商家 ${b.metrics.merchantCount} · 优惠券领取 ${b.metrics.couponClaimed}/${b.metrics.couponTotal}`,
-          `- 知识沉淀数据：破界情报 ${b.metrics.intelCount} 条 · 自建索引 ${b.metrics.webIndexCount ?? 0} 条 · 推理足迹 ${b.metrics.reasoningCount ?? 0} 次`,
-          `- 模型估算参考（非实收财务数据）：预估月曝光 ${b.metrics.estimatedExposure.toLocaleString()} 次 · 估算撬动 GMV ¥${b.metrics.estimatedGmv.toLocaleString()}`,
+          `- 实际记录：注册用户 ${b.metrics.userCount} · 活动 ${b.metrics.activityCount} · 商家 ${b.metrics.merchantCount} · 优惠券领取 ${b.metrics.couponClaimed}/${b.metrics.couponTotal}`,
+          `- 动态与收录：动态 ${b.metrics.intelCount} 条 · 索引 ${b.metrics.webIndexCount ?? 0} 条 · 探索 ${b.metrics.reasoningCount ?? 0} 次`,
+          `- 估算参考（非实收财务数据）：预估月曝光 ${b.metrics.estimatedExposure.toLocaleString()} 次 · 估算撬动交易额 ¥${b.metrics.estimatedGmv.toLocaleString()}`,
         ].join('\n')
       : '- 无',
   ];
@@ -234,14 +234,14 @@ watch(
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap">
         <div>
           <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px">
-            <span class="glass-tag blue">实时空间数据引擎</span>
-            <span class="glass-tag green">商业决策分析工作台</span>
+            <span class="glass-tag blue">城市选址评估</span>
+            <span class="glass-tag green">经营分析</span>
           </div>
           <h3 style="margin: 0; font-size: 21px; font-weight: 800">
-            {{ analysisCity }}「{{ analysisKeyword }}」商业洞察与价值报告
+            {{ analysisCity }}「{{ analysisKeyword }}」选址与收益评估
           </h3>
           <p style="margin: 4px 0 0; font-size: 12.5px; color: var(--ink-muted)">
-            融合实时空间数据、商圈生态结构、单店 ROI 测算与本地商业变现闭环
+            结合周边业态、可达范围与收益测算，帮你做更稳妥的选址判断
           </p>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
@@ -381,7 +381,7 @@ watch(
         </div>
 
         <div class="glass-panel" style="padding: 16px; overflow-x: auto">
-          <strong style="font-size: 14px; display: block; margin-bottom: 10px">三档情景压力测试（防盲目乐观）</strong>
+          <strong style="font-size: 14px; display: block; margin-bottom: 10px">不同客流下的收益测算</strong>
           <table style="width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 520px">
             <thead>
               <tr style="text-align: left; color: var(--ink-muted); border-bottom: 1px solid rgba(148,163,184,0.28)">
@@ -414,7 +414,7 @@ watch(
         </div>
       </template>
 
-      <!-- Tab: Full 24-Capability Spatial & Crowd Intelligence Workbench -->
+      <!-- Tab: Spatial & Crowd Intelligence Workbench -->
       <template v-else-if="activeTab === 'deep'">
         <QianyuDeepPanel
           :city="analysisCity"
@@ -430,14 +430,14 @@ watch(
       <!-- Tab 3: Honest Metrics & Product Pricing Tiers -->
       <template v-else-if="activeTab === 'business' && biz">
         <div class="glass-panel" style="padding: 12px 14px; background: rgba(255,251,235,0.8); font-size: 12px; color: #92400e">
-          数据口径说明：以下明确区分「数据库真实落库记录」与「模型测算参考值」，避免将估算指标混淆为实收营收。
+          数据说明：以下区分「实际记录」与「估算参考」，不把估算值视作实际营收。
         </div>
 
         <div class="glass-grid-4">
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">真实落库 · 注册与商家</span><strong style="display:block;font-size:22px;color:#2563eb">{{ biz.metrics.userCount }} / {{ biz.metrics.merchantCount }}</strong><span class="cm-note-meta">用户 / 认证商家</span></div>
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">真实落库 · 优惠券领取</span><strong style="display:block;font-size:22px;color:#059669">{{ biz.metrics.couponClaimed }} / {{ biz.metrics.couponTotal }}</strong><span class="cm-note-meta">核销码实时追踪</span></div>
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">真实落库 · 知识沉淀</span><strong style="display:block;font-size:22px;color:#7c3aed">{{ biz.metrics.intelCount }} / {{ biz.metrics.webIndexCount ?? 0 }}</strong><span class="cm-note-meta">情报 / 自建索引库</span></div>
-          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">模型测算参考（非实收）</span><strong style="display:block;font-size:20px;color:#d97706">¥{{ biz.metrics.estimatedGmv.toLocaleString() }}</strong><span class="cm-note-meta">估算撬动 GMV · 推理 {{ biz.metrics.reasoningCount ?? 0 }} 次</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">注册与商家</span><strong style="display:block;font-size:22px;color:#2563eb">{{ biz.metrics.userCount }} / {{ biz.metrics.merchantCount }}</strong><span class="cm-note-meta">用户 / 认证商家</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">优惠券领取</span><strong style="display:block;font-size:22px;color:#059669">{{ biz.metrics.couponClaimed }} / {{ biz.metrics.couponTotal }}</strong><span class="cm-note-meta">核销码实时追踪</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">收录动态</span><strong style="display:block;font-size:22px;color:#7c3aed">{{ biz.metrics.intelCount }} / {{ biz.metrics.webIndexCount ?? 0 }}</strong><span class="cm-note-meta">动态 / 索引</span></div>
+          <div class="glass-panel" style="padding: 14px"><span class="cm-note-meta">估算参考（非实收）</span><strong style="display:block;font-size:20px;color:#d97706">¥{{ biz.metrics.estimatedGmv.toLocaleString() }}</strong><span class="cm-note-meta">估算交易额 · 探索 {{ biz.metrics.reasoningCount ?? 0 }} 次</span></div>
         </div>
 
         <div class="glass-panel" style="padding: 16px">

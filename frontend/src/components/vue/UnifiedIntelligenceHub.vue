@@ -10,6 +10,7 @@ const props = defineProps<{
   city: string;
   signedIn: boolean;
   initialTab?: HubTab;
+  initialIntelView?: 'radar' | 'vault';
   initialQuery?: string;
   initialPrompt?: string;
 }>();
@@ -18,6 +19,7 @@ const emit = defineEmits<{
   (e: 'cityChange', city: string): void;
   (e: 'consumeQuery'): void;
   (e: 'consumePrompt'): void;
+  (e: 'consumeIntelView'): void;
   (e: 'openActivity', id: number): void;
   (e: 'openOnMap', loc: { city: string; placeName?: string; lng?: number; lat?: number }): void;
   (e: 'openTripOnMap', stops: Array<{ name: string; lng: number; lat: number }>, city: string): void;
@@ -58,8 +60,8 @@ function selectTab(tab: HubTab) {
     <div class="glass-container" style="padding-bottom: 0">
       <div class="glass-panel-strong cm-hub-bar">
         <div style="display: flex; flex-direction: column; gap: 2px">
-          <strong style="font-size: 16px; color: var(--ink-primary)">灵枢 · 智汇中枢</strong>
-          <span class="cm-note-meta">推理探索 · 智能规划 · 破界情报（含 B站视频与公众号文章）一站式联动</span>
+          <strong style="font-size: 16px; color: var(--ink-primary)">灵枢 · 智汇</strong>
+          <span class="cm-note-meta">查机会、做规划、看新鲜事，从想法到出发一次搞定</span>
         </div>
 
         <div class="cm-hub-tabs" role="tablist" aria-label="智汇功能切换">
@@ -70,7 +72,7 @@ function selectTab(tab: HubTab) {
             :class="{ active: activeTab === 'reasoning' }"
             @click="selectTab('reasoning')"
           >
-            灵枢 · 推理
+            探索
           </button>
           <button
             type="button"
@@ -79,7 +81,7 @@ function selectTab(tab: HubTab) {
             :class="{ active: activeTab === 'trips' }"
             @click="selectTab('trips')"
           >
-            循迹 · 规划
+            规划
           </button>
           <button
             type="button"
@@ -88,7 +90,7 @@ function selectTab(tab: HubTab) {
             :class="{ active: activeTab === 'intel' }"
             @click="selectTab('intel')"
           >
-            破界 · 情报
+            动态
           </button>
         </div>
       </div>
@@ -116,6 +118,8 @@ function selectTab(tab: HubTab) {
 
     <IntelHubView
       v-show="activeTab === 'intel'"
+      :initial-view-mode="initialIntelView"
+      @consume-view-mode="emit('consumeIntelView')"
       @open-on-map="(loc) => emit('openOnMap', loc)"
     />
   </div>

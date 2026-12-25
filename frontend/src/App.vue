@@ -31,6 +31,7 @@ export interface MapFocusTarget {
 const viewStage = ref<'login' | 'workspace'>('login');
 const route = ref<CityMateRoute>('discover');
 const hubTab = ref<HubTab>('reasoning');
+const intelViewMode = ref<'radar' | 'vault' | undefined>(undefined);
 const city = ref('杭州');
 const config = ref<RuntimeConfigInfo | null>(null);
 const fullUser = ref<UserFullProfile | null>(null);
@@ -209,11 +210,13 @@ async function handleLogout() {
       :city="city"
       :signed-in="Boolean(fullUser)"
       :initial-tab="route === 'reasoning' || route === 'trips' || route === 'intel' ? route : hubTab"
+      :initial-intel-view="intelViewMode"
       :initial-query="reasoningQuery"
       :initial-prompt="agentPrompt"
       @tab-change="(t) => (hubTab = t)"
       @consume-query="reasoningQuery = undefined"
       @consume-prompt="agentPrompt = undefined"
+      @consume-intel-view="intelViewMode = undefined"
       @city-change="(c) => (city = c)"
       @open-activity="(id) => (activityModalId = id)"
       @open-on-map="
@@ -278,7 +281,17 @@ async function handleLogout() {
       :tab="route"
       :user="fullUser"
       @user-updated="(u) => (fullUser = u)"
-      @navigate="(r) => (route = r)"
+      @navigate="
+        (r) => {
+          if (r === 'intel') {
+            intelViewMode = 'vault';
+            hubTab = 'intel';
+            route = 'hub';
+          } else {
+            route = r;
+          }
+        }
+      "
       @open-activity="(id) => (activityModalId = id)"
       @open-report="(kw) => openCommercialReport(kw)"
     />

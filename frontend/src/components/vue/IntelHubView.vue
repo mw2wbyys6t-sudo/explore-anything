@@ -17,8 +17,13 @@ type IntelCat =
   | 'design_media'
   | 'policy_grant';
 
+const props = defineProps<{
+  initialViewMode?: 'radar' | 'vault';
+}>();
+
 const emit = defineEmits<{
   (e: 'openOnMap', payload: { city: string; placeName: string; lng: number; lat: number }): void;
+  (e: 'consumeViewMode'): void;
 }>();
 
 interface IntelItem {
@@ -39,7 +44,7 @@ interface IntelItem {
   savedAt?: string;
 }
 
-const viewMode = ref<'radar' | 'vault'>('radar');
+const viewMode = ref<'radar' | 'vault'>(props.initialViewMode || 'radar');
 const activeCat = ref<IntelCat>('all');
 const activeCity = ref<string>('全部');
 const includeOnline = ref(true);
@@ -58,31 +63,42 @@ const newSummary = ref('');
 const CITIES = ['全部', '杭州', '上海', '北京', '成都', '广州', '深圳'];
 
 const TABS: Array<{ id: IntelCat; label: string }> = [
-  { id: 'all', label: '全部情报' },
-  { id: 'city_art', label: '城市艺术与展览' },
-  { id: 'local_food', label: '隐藏好店与摄影地标' },
-  { id: 'industry_biz', label: '全行业展会与商机' },
-  { id: 'design_media', label: '设计 / 文创 / 新媒体' },
-  { id: 'policy_grant', label: '创业补贴与政策' },
-  { id: 'ai_contest', label: 'AI 比赛与黑客松' },
-  { id: 'opc_community', label: 'OPC 独立开发者社区' },
-  { id: 'free_api', label: '免费 AI API 渠道' },
-  { id: 'dev_tool', label: 'OPC 开源基建' },
+  { id: 'all', label: '全部' },
+  { id: 'city_art', label: '艺术展览' },
+  { id: 'local_food', label: '好店地标' },
+  { id: 'industry_biz', label: '行业商机' },
+  { id: 'design_media', label: '设计文创' },
+  { id: 'policy_grant', label: '补贴政策' },
+  { id: 'ai_contest', label: '活动挑战' },
+  { id: 'opc_community', label: '创客社区' },
+  { id: 'free_api', label: '效率工具' },
+  { id: 'dev_tool', label: '开源项目' },
 ];
 
 const CAT_LABELS: Record<string, string> = {
-  city_art: '城市艺术',
+  city_art: '艺术展览',
   local_food: '好店地标',
-  ai_contest: 'AI 赛事',
-  opc_community: 'OPC 社区',
-  free_api: '免费 API',
-  dev_tool: '开源基建',
+  ai_contest: '活动挑战',
+  opc_community: '创客社区',
+  free_api: '效率工具',
+  dev_tool: '开源项目',
   industry_biz: '行业商机',
   design_media: '设计文创',
-  policy_grant: '政策补贴',
+  policy_grant: '补贴政策',
 };
 
-const syncLabel = ref('每日自动抓取 · 保留近 7 天');
+const syncLabel = ref('每日更新');
+
+watch(
+  () => props.initialViewMode,
+  (mode) => {
+    if (mode) {
+      viewMode.value = mode;
+      emit('consumeViewMode');
+    }
+  },
+  { immediate: true },
+);
 
 const displayedItems = computed(() => {
   const source = viewMode.value === 'vault' ? vaultItems.value : items.value;
@@ -137,7 +153,7 @@ async function load() {
       const d = new Date(res.syncStatus.lastSyncAt);
       const hh = String(d.getHours()).padStart(2, '0');
       const mm = String(d.getMinutes()).padStart(2, '0');
-      syncLabel.value = `每日自动更新 · 保留近 ${res.syncStatus.retentionDays ?? 7} 天（今日 ${hh}:${mm} 已同步）`;
+      syncLabel.value = `每日更新 · 今日 ${hh}:${mm}`;
     }
   } catch {
     // ignore
@@ -151,13 +167,13 @@ async function submitIntel() {
       category: newCat.value,
       title: newTitle.value.trim(),
       url: newUrl.value.trim(),
-      summary: newSummary.value.trim() || '社区开发者分享的实用渠道',
+      summary: newSummary.value.trim() || '社区用户分享的实用渠道',
     });
     newTitle.value = '';
     newUrl.value = '';
     newSummary.value = '';
     showSubmit.value = false;
-    statusMsg.value = '感谢分享！已收录至破界情报库';
+    statusMsg.value = '感谢分享！已收录到动态列表';
     await load();
   } catch (err) {
     statusMsg.value = err instanceof Error && err.message ? err.message : '请先登录并填写有效的 http(s) 链接';
@@ -180,12 +196,12 @@ watch([activeCat, query], () => {
       style="padding: 26px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px"
     >
       <div style="max-width: 720px">
-        <span class="glass-tag blue">打破信息差 · 助力 OPC 一人公司</span>
+        <span class="glass-tag blue">每日精选 · 新机会</span>
         <h2 style="margin: 10px 0 6px; font-size: 24px; font-weight: 800">
-          破界 · AI 情报与开发者资源枢纽
+          新鲜动态与新机会
         </h2>
         <p style="margin: 0; font-size: 13.5px; color: var(--ink-secondary); line-height: 1.65">
-          后台每日自动巡检全网 AI 比赛、OPC 独立开发者社区、免费 API 渠道与各行业展会商机，已拉取内容自动保留 7 天并持续累积更新，无需手动刷新。
+          每天为你筛出值得关注的展览、好店、实用工具与行业新动向，遇到感兴趣的随时收进收藏夹。
         </p>
       </div>
       <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
@@ -194,7 +210,7 @@ watch([activeCat, query], () => {
           :class="viewMode === 'radar' ? 'glass-btn-primary' : 'glass-btn-secondary'"
           @click="viewMode = 'radar'"
         >
-          情报雷达
+          全部动态
         </button>
         <button
           type="button"
@@ -211,7 +227,7 @@ watch([activeCat, query], () => {
           {{ syncLabel }}
         </span>
         <button type="button" class="glass-btn-secondary" @click="showSubmit = !showSubmit">
-          + 投稿分享渠道
+          + 推荐好去处
         </button>
       </div>
     </section>
@@ -223,25 +239,25 @@ watch([activeCat, query], () => {
     <form v-if="showSubmit" class="glass-panel" style="padding: 18px; margin-bottom: 18px; display: grid; gap: 10px" @submit.prevent="submitIntel">
       <div class="cm-intel-filter-grid">
         <select v-model="newCat" class="glass-select">
-          <option value="city_art">城市艺术与展览</option>
-          <option value="local_food">隐藏好店与摄影地标</option>
-          <option value="free_api">免费 AI API 渠道</option>
-          <option value="ai_contest">AI 比赛与黑客松</option>
-          <option value="opc_community">OPC 独立开发者社区</option>
-          <option value="dev_tool">OPC 开源基建</option>
+          <option value="city_art">艺术展览</option>
+          <option value="local_food">好店地标</option>
+          <option value="free_api">效率工具</option>
+          <option value="ai_contest">活动挑战</option>
+          <option value="opc_community">创客社区</option>
+          <option value="dev_tool">开源项目</option>
         </select>
-        <input v-model="newTitle" class="glass-input" required placeholder="资源/比赛名称" />
+        <input v-model="newTitle" class="glass-input" required placeholder="名称" />
         <input v-model="newUrl" class="glass-input" required placeholder="直达链接 https://..." />
       </div>
       <div style="display: flex; gap: 10px">
-        <input v-model="newSummary" class="glass-input" placeholder="一句话介绍它的价值或免费额度..." />
+        <input v-model="newSummary" class="glass-input" placeholder="一句话说说它为什么值得关注..." />
         <button type="submit" class="glass-btn-primary">提交收录</button>
       </div>
     </form>
 
     <!-- City Filter (Map-centric) -->
     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px">
-      <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted)">地图城市筛选：</span>
+      <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted)">城市：</span>
       <button
         v-for="c in CITIES"
         :key="c"
@@ -261,7 +277,7 @@ watch([activeCat, query], () => {
         style="padding: 4px 12px; font-size: 12px; margin-left: 4px"
         @click="includeOnline = !includeOnline"
       >
-        {{ includeOnline ? '含全国/线上' : '仅看本地点位' }}
+        {{ includeOnline ? '含线上' : '仅本地' }}
       </button>
     </div>
 
@@ -283,17 +299,17 @@ watch([activeCat, query], () => {
         v-model="query"
         class="glass-input"
         style="width: 240px"
-        placeholder="搜索艺术展、好店、比赛、API..."
+        placeholder="搜索展览、好店、沙龙或新工具..."
       />
     </div>
 
     <!-- Empty Vault State -->
     <div v-if="displayedItems.length === 0" class="glass-panel" style="padding: 36px 20px; text-align: center; color: var(--ink-secondary)">
       <div style="font-size: 15px; font-weight: 700; margin-bottom: 6px">
-        {{ viewMode === 'vault' ? '收容箱还是空的' : '当前筛选下暂无情报' }}
+        {{ viewMode === 'vault' ? '收容箱还是空的' : '当前筛选下暂无动态' }}
       </div>
       <div style="font-size: 13px; color: var(--ink-muted)">
-        {{ viewMode === 'vault' ? '在情报雷达中点击「收藏」，就能把对你有用的地点、展览、活动和工具长期收容到这里。' : '试试切换其他城市或清空关键词。' }}
+        {{ viewMode === 'vault' ? '点击「收藏」，就能把对你有用的地点、展览、活动和工具保存到这里。' : '试试切换其他城市或清空关键词。' }}
       </div>
     </div>
 
@@ -308,7 +324,7 @@ watch([activeCat, query], () => {
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
           <span class="glass-tag blue">{{ CAT_LABELS[item.category] || item.category }}</span>
           <div style="display: flex; gap: 6px; align-items: center">
-            <span v-if="item.isLive" class="glass-tag green">LIVE 实时抓取</span>
+            <span v-if="item.isLive" class="glass-tag green">今日更新</span>
             <span v-else class="glass-tag amber">{{ item.highlight || item.sourceName }}</span>
             <button
               type="button"

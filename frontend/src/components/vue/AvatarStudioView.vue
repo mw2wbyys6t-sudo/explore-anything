@@ -53,7 +53,7 @@ async function loadExplorationStats() {
   try {
     const [tripsRes, vaultRes, histRes, compRes] = await Promise.all([
       v1Api.listTrips().catch(() => ({ trips: [] })),
-      v1Api.listVault().catch(() => ({ items: [] })),
+      v1Api.listIntelVault().catch(() => ({ items: [] })),
       v1Api.listReasoningHistory(50).catch(() => ({ history: [] })),
       v1Api.comprehensiveAnalysis({ city: props.city, keyword: '咖啡', radius: 3000 }).catch(() => null),
     ]);
@@ -426,7 +426,7 @@ async function handleSave() {
             {{
               customAudioName
                 ? `当前试听已替换为本地音频：${customAudioName}`
-                : `当前音色引擎：${VOICE_TIMBRES.find((t) => t.id === selectedTimbre)?.desc}`
+                : `当前音色：${VOICE_TIMBRES.find((t) => t.id === selectedTimbre)?.desc}`
             }}
           </div>
 

@@ -666,11 +666,11 @@ export async function refreshLiveIntel(): Promise<{ added: number; sources: stri
         const res = ins.run(
           'opc_community',
           item.title,
-          `来自 Hacker News Show HN 实时抓取的独立开发者最新上线项目（当前热度 ${item.score ?? 0} 分）。`,
-          'Hacker News 实时',
+          `独立开发者近期分享的新项目（当前热度 ${item.score ?? 0} 分）。`,
+          'Hacker News',
           targetUrl,
-          JSON.stringify(['Show HN', '实时抓取', 'OPC']),
-          `实时热度 ${item.score ?? 0} ★`,
+          JSON.stringify(['Show HN', '今日更新', 'OPC']),
+          `热度 ${item.score ?? 0} ★`,
           now
         );
         if (res.changes > 0) added++;
@@ -690,10 +690,10 @@ export async function refreshLiveIntel(): Promise<{ added: number; sources: stri
       const res = ins.run(
         'dev_tool',
         `[GitHub] ${repo.full_name}`,
-        repo.description || 'GitHub 近期活跃的 AI Agent 开源项目，可直接复用避免重复造轮子。',
-        'GitHub 实时',
+        repo.description || '近期活跃的开源项目，可直接参考或复用。',
+        'GitHub',
         repo.html_url,
-        JSON.stringify(['开源项目', repo.language || 'AI', '实时抓取']),
+        JSON.stringify(['开源项目', repo.language || 'AI', '今日更新']),
         `${repo.stargazers_count.toLocaleString()} Stars`,
         now
       );

@@ -1346,7 +1346,7 @@ onUnmounted(() => {
         这附近暂时没找到。试试点上面的“公园”或“小吃”？
       </div>
       <div v-else style="display: flex; flex-direction: column; gap: 8px">
-        <div class="cm-note-meta">{{ pois.length }} 个结果 · 实时城市空间数据</div>
+        <div class="cm-note-meta">{{ pois.length }} 个结果 · 当前区域推荐</div>
         <div
           v-for="p in pois"
           :key="p.id"
