@@ -477,7 +477,7 @@ watch(
         </div>
 
         <div v-if="report?.amapCapabilities?.length" class="glass-panel" style="padding: 16px">
-          <strong style="font-size: 14px; display: block; margin-bottom: 8px">空间洞察维度</strong>
+          <strong style="font-size: 14px; display: block; margin-bottom: 8px">高德开放平台与千舆空间能力支撑</strong>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px">
             <div v-for="cap in report.amapCapabilities" :key="cap" style="font-size: 12.5px; padding: 6px 10px; border-radius: 8px; background: rgba(236,253,245,0.72); color: #065f46">
               {{ cap }}

@@ -167,7 +167,13 @@ watch(
       class="glass-panel-strong cm-hero"
     >
       <div>
-        <span class="glass-tag blue">{{ city }} · 探索与决策</span>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+          <span class="glass-tag blue">{{ city }} · 探索与决策</span>
+          <span class="glass-tag green" style="display: inline-flex; align-items: center; gap: 5px">
+            <span style="width: 6px; height: 6px; border-radius: 50%; background: #10b981; display: inline-block" />
+            高德开放平台 × 千舆实时驱动
+          </span>
+        </div>
         <h1 style="font-size: clamp(25px, 3vw, 31px); line-height: 1.3; font-weight: 800; margin: 12px 0">
           看清一座城的蓝海机会，<br />用真实数据做出更少踩坑的决定。
         </h1>

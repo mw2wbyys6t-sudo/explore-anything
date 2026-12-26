@@ -297,7 +297,7 @@ watch([() => props.city, radius], () => {
 
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap">
             <span style="font-size: 11px; color: var(--ink-muted)">
-              {{ liveEtaSource === 'amap' ? '已按实时路况测算抵达耗时' : '按路网系数实时估算（点击「地图定位」可查看详细路线）' }}
+              {{ liveEtaSource === 'amap' ? '由高德实时路网测算抵达耗时' : '按路网系数实时估算（点击「地图定位」可查看详细路线）' }}
             </span>
             <div style="display: flex; gap: 6px; flex-wrap: wrap">
               <button type="button" class="glass-btn-secondary" style="font-size: 12px; padding: 5px 10px" @click="emit('openVr', selectedBlip.vrSceneId, selectedBlip.name)">

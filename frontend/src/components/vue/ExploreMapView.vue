@@ -1248,6 +1248,23 @@ async function applyFocusTarget() {
   emit('consumeFocus');
 }
 
+const qianyuConnected = ref(false);
+const qianyuToolCount = ref(0);
+const showAmapPanel = ref(false);
+
+async function loadAmapStatus() {
+  try {
+    const res = await fetch('/api/v1/qianyu/status');
+    if (res.ok) {
+      const data = (await res.json()) as { connected?: boolean; toolCount?: number };
+      qianyuConnected.value = Boolean(data.connected);
+      qianyuToolCount.value = Number(data.toolCount || 0);
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
 onMounted(async () => {
   if (mapContainerRef.value) {
     const rect = mapContainerRef.value.getBoundingClientRect();
@@ -1259,6 +1276,7 @@ onMounted(async () => {
     wrapObserver.observe(mapContainerRef.value);
   }
   initMap();
+  void loadAmapStatus();
   await Promise.all([searchKeyword(), loadSocial()]);
   if (mapFailed.value) void loadWeather();
   applyFocusTarget();
@@ -1610,6 +1628,54 @@ onUnmounted(() => {
       />
     </div>
 
+    <!-- 高德开放平台 × 千舆实时状态胶囊与能力面板 -->
+    <div style="position: absolute; top: 68px; right: 16px; z-index: 26; display: flex; flex-direction: column; align-items: flex-end; gap: 8px">
+      <button
+        type="button"
+        class="glass-pill"
+        style="
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 5px 12px;
+          font-size: 11.5px;
+          font-weight: 700;
+          background: rgba(255, 255, 255, 0.9);
+          border: 1px solid rgba(16, 185, 129, 0.32);
+          color: #065f46;
+          box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+        "
+        @click="showAmapPanel = !showAmapPanel"
+      >
+        <span style="width: 7px; height: 7px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22)" />
+        <span>高德地图 API{{ qianyuConnected ? ` × 千舆(${qianyuToolCount}项)` : '' }} · 实时在线</span>
+      </button>
+      <div
+        v-if="showAmapPanel"
+        class="glass-panel-strong"
+        style="width: min(310px, calc(100vw - 32px)); padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,0.94); font-size: 12px; display: flex; flex-direction: column; gap: 8px"
+      >
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <strong style="font-size: 13px; color: #0f172a">高德开放平台实时能力</strong>
+          <button type="button" class="glass-pill" style="padding: 1px 7px; font-size: 10.5px" @click="showAmapPanel = false">收起</button>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 5px; color: var(--ink-secondary); line-height: 1.5">
+          <div><strong style="color: #059669">● 高德 Web 服务</strong>：定位纠偏、逆地理片区、实况天气、POI 检索、步行/骑行/公交/驾车四模式路网</div>
+          <div v-if="qianyuConnected">
+            <strong style="color: #2563eb">● 高德千舆空间智能</strong>：已连接 {{ qianyuToolCount }} 项空间能力（IP 定城、所属片区、15 分钟出行圈、客群画像、商圈业态统计）
+          </div>
+        </div>
+        <button
+          type="button"
+          class="glass-btn-primary"
+          style="width: 100%; padding: 6px 10px; font-size: 12px"
+          @click="showAmapPanel = false; emit('openReport', searchQuery || '咖啡')"
+        >
+          查看高德商圈与选址分析 →
+        </button>
+      </div>
+    </div>
+
     <!-- 左侧面板 -->
     <aside class="glass-panel-strong cm-map-side">
       <!-- 天气 & 位置 -->
@@ -1627,7 +1693,7 @@ onUnmounted(() => {
           </div>
         </div>
         <div v-if="weather" style="flex: 1; padding: 10px 12px; border-radius: 14px; background: rgba(239,246,255,.85)">
-          <div class="cm-note-meta">{{ city }} · 实况</div>
+          <div class="cm-note-meta">{{ city }} · 高德实况</div>
           <div style="font-weight: 800; font-size: 18px">{{ weather.temp }}° <span style="font-size: 13px; font-weight: 600">{{ weather.text }}</span></div>
           <div class="cm-note-meta">{{ weather.wind }} · 湿度 {{ weather.humidity }}%</div>
         </div>
@@ -1738,6 +1804,7 @@ onUnmounted(() => {
           </button>
         </div>
         <template v-if="routes.length">
+          <div class="cm-note-meta" style="color: #1d4ed8; font-weight: 600">高德路径规划 · 四模式实时测算</div>
           <button
             v-for="r in routes"
             :key="r.mode"
@@ -1784,7 +1851,7 @@ onUnmounted(() => {
         这附近暂时没找到。试试点上面的“公园”或“小吃”？
       </div>
       <div v-else style="display: flex; flex-direction: column; gap: 8px">
-        <div class="cm-note-meta">{{ pois.length }} 个结果 · 当前区域推荐</div>
+        <div class="cm-note-meta">{{ pois.length }} 个结果 · 高德实时空间检索</div>
         <div
           v-for="p in pois"
           :key="p.id"
