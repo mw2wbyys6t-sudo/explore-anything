@@ -90,6 +90,9 @@ export function createApp() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.on('unhandledRejection', (reason) => {
+    console.error('[explore-anything] Unhandled rejection:', reason instanceof Error ? reason.message : reason);
+  });
   const { port } = getConfig();
   const app = createApp();
   app.listen(port, '0.0.0.0', () => {

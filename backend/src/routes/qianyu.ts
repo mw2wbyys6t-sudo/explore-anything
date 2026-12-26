@@ -16,12 +16,18 @@ import {
   submitSingleLocationProfileTask,
   type QianyuArea,
 } from '../amap/qianyuClient.js';
-import { getAmapIpLocation, parseRectangleCenter } from '../amap/client.js';
+import { getAmapGeocode, getAmapIpLocation, getAmapRegeo, parseRectangleCenter } from '../amap/client.js';
 import { isAmapLiveEnabled } from '../config.js';
 import { getQianyuTask, listQianyuTasks } from '../db.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 
 export const qianyuRouter = Router();
+
+function safeTrim(val: unknown): string {
+  if (typeof val === 'string') return val.trim();
+  if (Array.isArray(val)) return val.map((v) => String(v ?? '').trim()).filter(Boolean).join(',');
+  return '';
+}
 
 const ipLocationRateLimit = createRateLimiter({
   name: 'ip_location',
@@ -63,24 +69,47 @@ qianyuRouter.get('/status', async (_req, res) => {
   }
 });
 
-qianyuRouter.post('/geo', async (req, res) => {
-  const uid = requireUser(req, res);
-  if (!uid) return;
-  const body = (req.body || {}) as { address?: string; city?: string; requestId?: string };
-  if (!body.address?.trim()) {
+qianyuRouter.post('/geo', ipLocationRateLimit, async (req, res) => {
+  const body = (req.body || {}) as { address?: unknown; city?: unknown; requestId?: string };
+  const address = safeTrim(body.address);
+  const city = safeTrim(body.city) || undefined;
+  if (!address) {
     res.status(400).json({ error: '请输入待定位的地址' });
     return;
   }
   try {
-    res.json(await qianyuGeo(body.address.trim(), body.city?.trim(), body.requestId));
+    res.json(await qianyuGeo(address, city, body.requestId));
+    return;
   } catch (err) {
+    if (isAmapLiveEnabled()) {
+      try {
+        const hit = await getAmapGeocode(address, city);
+        if (hit) {
+          res.json({
+            ok: true,
+            source: 'amap',
+            data: {
+              count: 1,
+              geocodes: [
+                {
+                  coordinate: { longitude: hit.lng, latitude: hit.lat },
+                  location: `${hit.lng},${hit.lat}`,
+                  formattedAddress: hit.formattedAddress,
+                },
+              ],
+            },
+          });
+          return;
+        }
+      } catch {
+        // fall through to original error handler
+      }
+    }
     handleErr(res, err, '地址定位失败');
   }
 });
 
-qianyuRouter.post('/regeocode', async (req, res) => {
-  const uid = requireUser(req, res);
-  if (!uid) return;
+qianyuRouter.post('/regeocode', ipLocationRateLimit, async (req, res) => {
   const body = (req.body || {}) as {
     longitude?: number;
     latitude?: number;
@@ -90,7 +119,38 @@ qianyuRouter.post('/regeocode', async (req, res) => {
   };
   try {
     res.json(await qianyuRegeocode(body));
+    return;
   } catch (err) {
+    const lng = Number(body.longitude ?? body.locations?.[0]?.longitude);
+    const lat = Number(body.latitude ?? body.locations?.[0]?.latitude);
+    if (isAmapLiveEnabled() && Number.isFinite(lng) && Number.isFinite(lat)) {
+      try {
+        const regeo = await getAmapRegeo(lng, lat);
+        res.json({
+          ok: true,
+          source: 'amap',
+          data: {
+            count: 1,
+            results: [
+              {
+                coordinate: { longitude: lng, latitude: lat },
+                address: {
+                  formattedAddress: regeo.formattedAddress,
+                  province: regeo.province,
+                  city: regeo.city,
+                  district: regeo.district,
+                  adcode: regeo.adcode,
+                  aois: regeo.businessArea ? [{ name: regeo.businessArea }] : [],
+                },
+              },
+            ],
+          },
+        });
+        return;
+      } catch {
+        // fall through
+      }
+    }
     res.status(400).json({ error: err instanceof Error ? err.message : '片区查询参数无效' });
   }
 });
@@ -321,13 +381,14 @@ qianyuRouter.post('/personal-map', async (req, res) => {
 qianyuRouter.post('/brands/search', async (req, res) => {
   const uid = requireUser(req, res);
   if (!uid) return;
-  const body = (req.body || {}) as { brandNames?: string; requestId?: string };
-  if (!body.brandNames?.trim()) {
+  const body = (req.body || {}) as { brandNames?: unknown; requestId?: string };
+  const brandNames = safeTrim(body.brandNames);
+  if (!brandNames) {
     res.status(400).json({ error: '请输入至少一个品牌名称' });
     return;
   }
   try {
-    res.json(await qianyuBrandSearch(body.brandNames.trim(), body.requestId));
+    res.json(await qianyuBrandSearch(brandNames, body.requestId));
   } catch (err) {
     handleErr(res, err, '品牌检索失败');
   }
@@ -346,16 +407,28 @@ qianyuRouter.post('/stats/poi-category', async (req, res) => {
     res.status(400).json({ error: '请提供有效商圈范围及业态关键词' });
     return;
   }
-  try {
-    res.json(
-      await qianyuPoiCategoryStats(
-        { area: body.area, categoryIds: body.categoryIds, nameKeywords: body.nameKeywords },
-        body.requestId
-      )
-    );
-  } catch (err) {
-    handleErr(res, err, '周边业态统计失败');
+  const origRadius = typeof body.area.radius === 'number' && Number.isFinite(body.area.radius) ? body.area.radius : 0;
+  const tryRadii = origRadius > 600 ? [origRadius, 600, 350] : origRadius > 350 ? [origRadius, 350] : [origRadius];
+  let lastErr: unknown = null;
+  for (let i = 0; i < tryRadii.length; i += 1) {
+    const r = tryRadii[i];
+    const areaAttempt: QianyuArea = r > 0 ? { ...body.area, radius: r } : body.area;
+    try {
+      const result = await qianyuPoiCategoryStats(
+        { area: areaAttempt, categoryIds: body.categoryIds, nameKeywords: body.nameKeywords },
+        i === 0 ? body.requestId : undefined
+      );
+      res.json({ ...result, effectiveRadius: r || undefined });
+      return;
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.includes('4075') && !msg.includes('10000')) {
+        break;
+      }
+    }
   }
+  handleErr(res, lastErr, '周边业态统计失败');
 });
 
 qianyuRouter.post('/async/isochrone', async (req, res) => {

@@ -789,7 +789,7 @@ const ENGINE_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
           <div class="glass-panel-strong" style="padding: 20px; display: flex; flex-direction: column; gap: 10px">
             <div style="display: flex; justify-content: space-between; align-items: center">
               <strong style="font-size: 14.5px">实景空间锚点 ({{ result.sources.pois.length }})</strong>
-              <span class="glass-tag green">{{ result.sources.amapSource === 'amap' ? '高德实时空间数据' : '精选点位' }}</span>
+              <span class="glass-tag green">{{ result.sources.amapSource === 'amap' ? '实景推荐' : '精选点位' }}</span>
             </div>
             <div v-for="p in result.sources.pois" :key="p.id" class="cm-source-row">
               <div style="flex: 1; min-width: 0">

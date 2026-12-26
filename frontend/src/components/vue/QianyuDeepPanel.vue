@@ -295,7 +295,7 @@ async function runBatchSearch() {
         out.push(o);
         return;
       }
-      for (const k of ['pois', 'results', 'data', 'items']) {
+      for (const k of ['pois', 'result', 'results', 'data', 'items']) {
         if (o[k]) collect(o[k], out);
       }
     };
